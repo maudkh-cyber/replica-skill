@@ -8,6 +8,8 @@ import 'features/auth/profile_gate.dart';
 import 'features/library/library_screen.dart';
 import 'features/catalog/catalog_screen.dart';
 import 'features/studio/studio_screen.dart';
+import 'features/studio/voice_draft_store.dart';
+import 'features/studio/voice_drafts_screen.dart';
 
 class MakerStarsApp extends StatelessWidget {
   const MakerStarsApp({super.key, required this.client});
@@ -59,11 +61,28 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool _showLibrary = false;
   bool _showCatalog = false;
   bool _showStudio = false;
+  bool _showDrafts = false;
+  late final VoiceDraftStore _draftStore;
+
+  @override
+  void initState() {
+    super.initState();
+    final userId = widget.client.auth.currentUser?.id ?? '';
+    _draftStore = VoiceDraftStore(
+      userId: userId,
+      isCurrentUser: () => widget.client.auth.currentUser?.id == userId,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_showDrafts) {
+      return VoiceDraftsScreen(store: _draftStore, onBack: () {
+        setState(() => _showDrafts = false);
+      });
+    }
     if (_showStudio) {
-      return StudioScreen(onBack: () {
+      return StudioScreen(store: _draftStore, onBack: () {
         setState(() => _showStudio = false);
       });
     }
@@ -119,6 +138,12 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
             onPressed: () => setState(() => _showLibrary = true),
             icon: const Icon(Icons.library_music),
             label: const Text('Ma bibliothèque'),
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _showDrafts = true),
+            icon: const Icon(Icons.mic_none),
+            label: const Text('Mes créations vocales'),
           ),
           const SizedBox(height: 24),
           const Card(child: ListTile(
