@@ -29,6 +29,8 @@ class _StudioScreenState extends State<StudioScreen>
   Directory? _directory;
   String? _path;
   Timer? _limit;
+  Timer? _clock;
+  final _elapsed = Stopwatch();
   Future<void> _pending = Future<void>.value();
   bool _busy = false;
   bool _closed = false;
@@ -106,6 +108,11 @@ class _StudioScreenState extends State<StudioScreen>
       path: _path!,
     );
     if (_closed) return;
+    _elapsed.reset();
+    _elapsed.start();
+    _clock = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (mounted && !_closed && _state == _TakeState.recording) setState(() {});
+    });
     setState(() => _state = _TakeState.recording);
     // Cap the whole take, including pauses, at five minutes.
     _limit = Timer(const Duration(minutes: 5), () {
@@ -117,16 +124,20 @@ class _StudioScreenState extends State<StudioScreen>
 
   Future<void> _pause() async {
     await _recorder.pause();
+    _elapsed.stop();
     if (mounted && !_closed) setState(() => _state = _TakeState.paused);
   }
 
   Future<void> _resume() async {
     await _recorder.resume();
+    if (!_closed) _elapsed.start();
     if (mounted && !_closed) setState(() => _state = _TakeState.recording);
   }
 
   Future<void> _finish() async {
     _limit?.cancel();
+    _clock?.cancel();
+    _elapsed.stop();
     final result = await _recorder.stop();
     if (_closed) return;
     final path = _path;
@@ -209,6 +220,8 @@ class _StudioScreenState extends State<StudioScreen>
     if (_closed) return;
     _closed = true;
     _limit?.cancel();
+    _clock?.cancel();
+    _elapsed.stop();
     unawaited(_cleanup());
   }
 
@@ -218,6 +231,8 @@ class _StudioScreenState extends State<StudioScreen>
     _close();
     super.dispose();
   }
+
+  String _format(Duration value) => '${value.inMinutes.toString().padLeft(2, '0')}:${(value.inSeconds % 60).toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -253,6 +268,11 @@ class _StudioScreenState extends State<StudioScreen>
             if ((recording || paused) && !_closed) ...[
               Text(recording ? 'Enregistrement en cours' : 'En pause',
                 textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text(_format(_elapsed.elapsed),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.displaySmall),
+              const SizedBox(height: 8),
               FilledButton.icon(
                 onPressed: active ? () => _run(recording ? _pause : _resume) : null,
                 icon: Icon(recording ? Icons.pause : Icons.play_arrow),
@@ -264,6 +284,21 @@ class _StudioScreenState extends State<StudioScreen>
               ),
             ],
             if (_state == _TakeState.ready && !_closed) ...[
+              StreamBuilder<Duration>(
+                stream: _player.positionStream,
+                builder: (context, snapshot) {
+                  final position = snapshot.data ?? Duration.zero;
+                  final duration = _player.duration ?? Duration.zero;
+                  final ratio = duration.inMilliseconds > 0
+                      ? (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0).toDouble()
+                      : 0.0;
+                  return Column(children: [
+                    LinearProgressIndicator(value: ratio),
+                    const SizedBox(height: 8),
+                    Text('${_format(position)} / ${_format(duration)}'),
+                  ]);
+                },
+              ),
               StreamBuilder<PlayerState>(
                 stream: _player.playerStateStream,
                 builder: (context, snapshot) {
