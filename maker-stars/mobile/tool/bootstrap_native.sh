@@ -23,5 +23,31 @@ mkdir -p "$target/test"
 cp -R "$source_dir/lib/." "$target/lib/"
 cp -R "$source_dir/test/." "$target/test/"
 cp "$source_dir/pubspec.yaml" "$target/pubspec.yaml"
+
+# Configure only necessary permissions. Do not enable background audio,
+# external storage access, or cleartext networking.
+python3 - "$target" <<'PY'
+import sys
+import plistlib
+import xml.etree.ElementTree as ET
+from pathlib import Path
+root = Path(sys.argv[1])
+manifest = root / "android/app/src/main/AndroidManifest.xml"
+ns = "http://schemas.android.com/apk/res/android"
+ET.register_namespace("android", ns)
+tree = ET.parse(manifest)
+node = tree.getroot()
+for permission in ("android.permission.INTERNET", "android.permission.RECORD_AUDIO"):
+    if not any(el.get(f"{{{ns}}}name") == permission for el in node.findall("uses-permission")):
+        el = ET.Element("uses-permission", {f"{{{ns}}}name": permission})
+        node.insert(0, el)
+tree.write(manifest, encoding="utf-8", xml_declaration=True)
+plist = root / "ios/Runner/Info.plist"
+with plist.open("rb") as stream:
+    data = plistlib.load(stream)
+data["NSMicrophoneUsageDescription"] = "Maker Stars utilise le microphone uniquement lorsque tu choisis d’enregistrer ta voix."
+with plist.open("wb") as stream:
+    plistlib.dump(data, stream, sort_keys=False)
+PY
 echo "Development scaffold created: $target"
 echo "Run flutter pub get, flutter analyze and flutter test inside it."
