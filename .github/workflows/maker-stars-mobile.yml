@@ -1,4 +1,4 @@
-name: Maker Stars mobile checks
+name: Maker Stars Android checks
 
 on:
   push:
@@ -42,34 +42,22 @@ jobs:
           flutter test
       - name: Build development APK
         working-directory: ${{ runner.temp }}/maker-stars-build
-        run: flutter build apk --debug
+        env:
+          SUPABASE_URL: ${{ vars.MAKER_STARS_STAGING_URL }}
+          SUPABASE_KEY: ${{ vars.MAKER_STARS_STAGING_PUBLISHABLE_KEY }}
+        run: |
+          if [[ -z "$SUPABASE_URL" && -z "$SUPABASE_KEY" ]]; then
+            flutter build apk --debug
+          elif [[ "$SUPABASE_URL" =~ ^https://[a-zA-Z0-9-]+\.supabase\.co$ && "$SUPABASE_KEY" == sb_publishable_* ]]; then
+            flutter build apk --debug --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_KEY"
+          else
+            echo 'Invalid staging configuration: use a Supabase HTTPS project URL and publishable key only.' >&2
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: maker-stars-android-debug-unconfigured
+          name: maker-stars-android-debug
           path: ${{ runner.temp }}/maker-stars-build/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
           retention-days: 7
 
-  ios:
-    runs-on: macos-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Flutter
-        run: |
-          git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
-          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
-      - name: Generate project
-        run: |
-          flutter --version
-          xcodebuild -version
-          bash maker-stars/mobile/tool/bootstrap_native.sh "$RUNNER_TEMP/maker-stars-build"
-      - name: Analyze and test
-        working-directory: ${{ runner.temp }}/maker-stars-build
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
-      - name: Build unsigned iOS simulator app
-        working-directory: ${{ runner.temp }}/maker-stars-build
-        run: flutter build ios --simulator --debug
