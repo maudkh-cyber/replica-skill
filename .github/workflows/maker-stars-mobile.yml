@@ -1,0 +1,75 @@
+name: Maker Stars mobile checks
+
+on:
+  push:
+    branches:
+      - maker-stars/library-mvp
+    paths:
+      - 'maker-stars/mobile/**'
+      - '.github/workflows/maker-stars-mobile.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maker-stars-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
+          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+      - name: Generate project
+        run: |
+          flutter --version
+          bash maker-stars/mobile/tool/bootstrap_native.sh "$RUNNER_TEMP/maker-stars-build"
+      - name: Analyze and test
+        working-directory: ${{ runner.temp }}/maker-stars-build
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build development APK
+        working-directory: ${{ runner.temp }}/maker-stars-build
+        run: flutter build apk --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maker-stars-android-debug-unconfigured
+          path: ${{ runner.temp }}/maker-stars-build/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
+          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+      - name: Generate project
+        run: |
+          flutter --version
+          xcodebuild -version
+          bash maker-stars/mobile/tool/bootstrap_native.sh "$RUNNER_TEMP/maker-stars-build"
+      - name: Analyze and test
+        working-directory: ${{ runner.temp }}/maker-stars-build
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build unsigned iOS simulator app
+        working-directory: ${{ runner.temp }}/maker-stars-build
+        run: flutter build ios --simulator --debug
