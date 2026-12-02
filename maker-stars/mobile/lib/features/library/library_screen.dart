@@ -1,11 +1,15 @@
+// Flutter 3.50 deprecates this import; retain the compatible Material API
+// until the replacement package is migrated and tested on both platforms.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'library_repository.dart';
 
 /// Embeddable in the future authenticated Flutter application.
 class LibraryScreen extends StatelessWidget {
-  const LibraryScreen({super.key, required this.client});
+  const LibraryScreen({super.key, required this.client, this.onBack});
   final SupabaseClient client;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -22,6 +26,7 @@ class LibraryScreen extends StatelessWidget {
         return _PrivateLibrary(
           key: ValueKey(userId),
           repository: LibraryRepository(client),
+          onBack: onBack,
         );
       },
     );
@@ -29,8 +34,9 @@ class LibraryScreen extends StatelessWidget {
 }
 
 class _PrivateLibrary extends StatefulWidget {
-  const _PrivateLibrary({super.key, required this.repository});
+  const _PrivateLibrary({super.key, required this.repository, this.onBack});
   final LibraryRepository repository;
+  final VoidCallback? onBack;
 
   @override
   State<_PrivateLibrary> createState() => _PrivateLibraryState();
@@ -68,11 +74,13 @@ class _PrivateLibraryState extends State<_PrivateLibrary> {
         _hasMore = page.hasMore;
       });
     } on LibrarySessionChanged {
-      if (mounted) setState(() {
-        _items = [];
-        _hasMore = false;
-        _error = 'Ta session a changé. Reconnecte-toi.';
-      });
+      if (mounted) {
+        setState(() {
+          _items = [];
+          _hasMore = false;
+          _error = 'Ta session a changé. Reconnecte-toi.';
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Impossible de charger les favoris.');
     } finally {
@@ -92,11 +100,13 @@ class _PrivateLibraryState extends State<_PrivateLibrary> {
       if (result) throw StateError('Unexpected favorite state');
       removed = true;
     } on LibrarySessionChanged {
-      if (mounted) setState(() {
-        _items = [];
-        _hasMore = false;
-        _error = 'Ta session a changé. Reconnecte-toi.';
-      });
+      if (mounted) {
+        setState(() {
+          _items = [];
+          _hasMore = false;
+          _error = 'Ta session a changé. Reconnecte-toi.';
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Impossible de retirer ce favori.');
     } finally {
@@ -111,7 +121,10 @@ class _PrivateLibraryState extends State<_PrivateLibrary> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Ma bibliothèque')),
+      appBar: AppBar(
+        title: const Text('Ma bibliothèque'),
+        leading: widget.onBack == null ? null : BackButton(onPressed: widget.onBack),
+      ),
       body: RefreshIndicator(
         onRefresh: () => _load(reset: true),
         child: ListView(
