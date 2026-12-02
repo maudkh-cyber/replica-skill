@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'maker_stars_theme.dart';
 import 'features/studio/studio_screen.dart';
 import 'features/studio/voice_drafts_screen.dart';
 import 'features/studio/voice_draft_store.dart';
@@ -12,15 +13,7 @@ class PreviewApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Maker Stars',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFFD04FCB),
-            brightness: Brightness.dark,
-          ),
-          scaffoldBackgroundColor: const Color(0xFF170E2D),
-        ),
+        theme: MakerStarsTheme.dark,
         home: const PreviewHome(),
       );
 }
@@ -54,7 +47,7 @@ class _PreviewHomeState extends State<PreviewHome> {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            const Icon(Icons.music_note, size: 72, color: Color(0xFFFFCF78)),
+            const Icon(Icons.music_note, size: 72, color: MakerStarsTheme.gold),
             const SizedBox(height: 12),
             Text('Chaque voix mérite de briller',
               textAlign: TextAlign.center,
