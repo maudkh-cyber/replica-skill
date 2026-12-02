@@ -7,6 +7,7 @@ import 'features/auth/auth_screen.dart';
 import 'features/auth/profile_gate.dart';
 import 'features/library/library_screen.dart';
 import 'features/catalog/catalog_screen.dart';
+import 'features/studio/studio_screen.dart';
 
 class MakerStarsApp extends StatelessWidget {
   const MakerStarsApp({super.key, required this.client});
@@ -57,9 +58,15 @@ class MakerStarsHome extends StatefulWidget {
 class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool _showLibrary = false;
   bool _showCatalog = false;
+  bool _showStudio = false;
 
   @override
   Widget build(BuildContext context) {
+    if (_showStudio) {
+      return StudioScreen(onBack: () {
+        setState(() => _showStudio = false);
+      });
+    }
     if (_showCatalog) {
       return CatalogScreen(client: widget.client, onBack: () {
         setState(() => _showCatalog = false);
@@ -119,10 +126,12 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
             title: Text('Maker Stars Solidaire'),
             subtitle: Text('Espace en cours de développement.'),
           )),
-          const Card(child: ListTile(
-            leading: Icon(Icons.mic_none),
-            title: Text('Studio de chant'),
-            subtitle: Text('Enregistrement audio en préparation.'),
+          Card(child: ListTile(
+            leading: const Icon(Icons.mic_none),
+            title: const Text('Studio de chant'),
+            subtitle: const Text('Répétition privée et réécoute de ta voix.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() => _showStudio = true),
           )),
         ],
       ),
