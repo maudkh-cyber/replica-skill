@@ -5,14 +5,16 @@ import 'dart:io';
 import 'package:record/record.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'voice_draft_store.dart';
 
 enum _TakeState { idle, recording, paused, ready }
 
 /// Private, temporary, voice-only rehearsal. No upload or background recording.
-/// Leaving this screen discards the take. Persistent drafts are a separate feature.
+/// Explicit saves create a private device-local draft.
 class StudioScreen extends StatefulWidget {
-  const StudioScreen({super.key, required this.onBack});
+  const StudioScreen({super.key, required this.onBack, required this.store});
   final VoidCallback onBack;
+  final VoiceDraftStore store;
 
   @override
   State<StudioScreen> createState() => _StudioScreenState();
@@ -29,6 +31,7 @@ class _StudioScreenState extends State<StudioScreen>
   Future<void> _pending = Future<void>.value();
   bool _busy = false;
   bool _closed = false;
+  bool _saved = false;
   bool _requestingPermission = false;
   String? _error;
 
@@ -82,7 +85,7 @@ class _StudioScreenState extends State<StudioScreen>
     } finally {
       _requestingPermission = false;
     }
-    if (_closed) return;
+    if (_closed || !widget.store.isCurrentUser()) return;
     if (!allowed) {
       setState(() => _error = 'Autorise le microphone dans les réglages pour enregistrer.');
       return;
@@ -90,7 +93,7 @@ class _StudioScreenState extends State<StudioScreen>
     final root = await getTemporaryDirectory();
     _directory = await root.createTemp('maker_stars_take_');
     _path = '${_directory!.path}/voice.m4a';
-    if (_closed) return;
+    if (_closed || !widget.store.isCurrentUser()) return;
     await _recorder.start(
       const RecordConfig(encoder: AudioEncoder.aacLc),
       path: _path!,
@@ -143,6 +146,19 @@ class _StudioScreenState extends State<StudioScreen>
     }));
   }
 
+  Future<void> _save() async {
+    final path = _path;
+    if (_saved || path == null || _closed || _state != _TakeState.ready) return;
+    try {
+      await widget.store.save(File(path));
+      if (mounted && !_closed) setState(() => _saved = true);
+    } catch (_) {
+      if (mounted && !_closed) {
+        setState(() => _error = 'Sauvegarde impossible. Vérifie l’espace libre ou le nombre de brouillons.');
+      }
+    }
+  }
+
   Future<void> _discard() async {
     await _player.stop();
     final dir = _directory;
@@ -151,7 +167,12 @@ class _StudioScreenState extends State<StudioScreen>
     }
     _directory = null;
     _path = null;
-    if (mounted && !_closed) setState(() => _state = _TakeState.idle);
+    if (mounted && !_closed) {
+      setState(() {
+        _state = _TakeState.idle;
+        _saved = false;
+      });
+    }
   }
 
   Future<void> _cleanup() async {
@@ -210,7 +231,7 @@ class _StudioScreenState extends State<StudioScreen>
             Text('Répétition libre', textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 12),
-            const Text('Ta voix seule, sur cet appareil. Cette prise temporaire n’est pas sauvegardée et sa suppression est demandée en quittant le studio. Aucun accompagnement ni envoi en ligne.'),
+            const Text('Ta voix seule, sur cet appareil. Tu peux conserver la prise sur cet appareil avec le bouton Sauvegarder. Sinon sa suppression est demandée à la sortie. Aucun accompagnement ni envoi en ligne.'),
             const SizedBox(height: 24),
             if (_closed)
               Text(_error ?? 'Session terminée ou interrompue. Retourne à l’accueil pour recommencer.'),
@@ -248,10 +269,15 @@ class _StudioScreenState extends State<StudioScreen>
                   );
                 },
               ),
+              FilledButton.icon(
+                onPressed: active && !_saved ? () => _run(_save) : null,
+                icon: const Icon(Icons.save_outlined),
+                label: Text(_saved ? 'Brouillon sauvegardé' : 'Sauvegarder dans mes créations'),
+              ),
               OutlinedButton.icon(
                 onPressed: active ? () => _run(_discard) : null,
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Effacer la prise'),
+                label: const Text('Effacer la prise temporaire'),
               ),
             ],
             const SizedBox(height: 16),
