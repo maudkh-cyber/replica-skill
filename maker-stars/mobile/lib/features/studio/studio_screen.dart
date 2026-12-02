@@ -6,6 +6,7 @@ import 'package:record/record.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'voice_draft_store.dart';
+import '../../maker_stars_theme.dart';
 
 enum _TakeState { idle, recording, paused, ready }
 
@@ -232,7 +233,7 @@ class _StudioScreenState extends State<StudioScreen>
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            const Icon(Icons.mic, size: 72, color: Color(0xFFFFCF78)),
+            const Icon(Icons.mic, size: 72, color: MakerStarsTheme.gold),
             const SizedBox(height: 16),
             Text('Répétition libre', textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineSmall),
