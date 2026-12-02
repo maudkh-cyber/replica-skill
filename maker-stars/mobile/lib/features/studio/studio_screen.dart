@@ -64,7 +64,9 @@ class _StudioScreenState extends State<StudioScreen>
       await action();
     } catch (_) {
       if (mounted && !_closed) {
-        setState(() => _error = 'Opération audio interrompue. Quitte le studio et réessaie si nécessaire.');
+        _error = 'Opération audio interrompue. Retourne à l’accueil puis réessaie.';
+        _close();
+        setState(() {});
       }
     } finally {
       if (mounted && !_closed) setState(() => _busy = false);
@@ -208,10 +210,10 @@ class _StudioScreenState extends State<StudioScreen>
             Text('Répétition libre', textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 12),
-            const Text('Ta voix seule, sur cet appareil. Cette prise temporaire est effacée en quittant le studio. Aucun accompagnement ni envoi en ligne.'),
+            const Text('Ta voix seule, sur cet appareil. Cette prise temporaire n’est pas sauvegardée et sa suppression est demandée en quittant le studio. Aucun accompagnement ni envoi en ligne.'),
             const SizedBox(height: 24),
             if (_closed)
-              const Text('Session terminée ou interrompue. Retourne à l’accueil pour recommencer.'),
+              Text(_error ?? 'Session terminée ou interrompue. Retourne à l’accueil pour recommencer.'),
             if (_busy && !_closed) const LinearProgressIndicator(),
             if (_error != null && !_closed) Text(_error!),
             if (_state == _TakeState.idle && !_closed)
@@ -253,7 +255,7 @@ class _StudioScreenState extends State<StudioScreen>
               ),
             ],
             const SizedBox(height: 16),
-            const Text('Durée maximale de la session : 5 minutes.'),
+            const Text('Au bout de 5 minutes, la prise est interrompue et sa suppression est demandée. Termine avant cette limite pour la réécouter.'),
           ],
         ),
       ),
