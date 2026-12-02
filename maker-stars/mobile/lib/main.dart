@@ -1,3 +1,6 @@
+// Flutter 3.50 deprecates this import; retain the compatible Material API
+// until the replacement package is migrated and tested on both platforms.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
@@ -15,7 +18,7 @@ Future<void> main() async {
     return;
   }
   try {
-    await Supabase.initialize(url: url, anonKey: key);
+    await Supabase.initialize(url: url, publishableKey: key);
     runApp(MakerStarsApp(client: Supabase.instance.client));
   } catch (_) {
     runApp(const MaterialApp(
