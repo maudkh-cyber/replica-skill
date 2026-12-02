@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/auth_screen.dart';
+import 'features/auth/profile_gate.dart';
 import 'features/library/library_screen.dart';
 
 class MakerStarsApp extends StatelessWidget {
@@ -26,7 +27,14 @@ class MakerStarsApp extends StatelessWidget {
         builder: (context, snapshot) {
           final user = client.auth.currentUser;
           if (user == null) return AuthScreen(client: client);
-          return MakerStarsHome(key: ValueKey(user.id), client: client);
+          return ProfileGate(
+            key: ValueKey(user.id),
+            client: client,
+            userId: user.id,
+            homeBuilder: (name) => MakerStarsHome(
+              client: client, displayName: name,
+            ),
+          );
         },
       ),
     );
@@ -34,8 +42,9 @@ class MakerStarsApp extends StatelessWidget {
 }
 
 class MakerStarsHome extends StatelessWidget {
-  const MakerStarsHome({super.key, required this.client});
+  const MakerStarsHome({super.key, required this.client, required this.displayName});
   final SupabaseClient client;
+  final String displayName;
 
   @override
   Widget build(BuildContext context) {
@@ -68,6 +77,8 @@ class MakerStarsHome extends StatelessWidget {
           Text('Chaque voix mérite de briller',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 16),
+          Text('Bienvenue, $displayName', textAlign: TextAlign.center),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
