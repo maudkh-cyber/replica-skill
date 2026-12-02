@@ -1,3 +1,6 @@
+// Flutter 3.50 deprecates this import; retain the compatible Material API
+// until the replacement package is migrated and tested on both platforms.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/auth_screen.dart';
@@ -41,13 +44,25 @@ class MakerStarsApp extends StatelessWidget {
   }
 }
 
-class MakerStarsHome extends StatelessWidget {
+class MakerStarsHome extends StatefulWidget {
   const MakerStarsHome({super.key, required this.client, required this.displayName});
   final SupabaseClient client;
   final String displayName;
 
   @override
+  State<MakerStarsHome> createState() => _MakerStarsHomeState();
+}
+
+class _MakerStarsHomeState extends State<MakerStarsHome> {
+  bool _showLibrary = false;
+
+  @override
   Widget build(BuildContext context) {
+    if (_showLibrary) {
+      return LibraryScreen(client: widget.client, onBack: () {
+        setState(() => _showLibrary = false);
+      });
+    }
     return Scaffold(
       appBar: AppBar(
         title: const Text('Maker Stars'),
@@ -56,7 +71,7 @@ class MakerStarsHome extends StatelessWidget {
             tooltip: 'Se déconnecter',
             onPressed: () async {
               try {
-                await client.auth.signOut();
+                await widget.client.auth.signOut();
               } catch (_) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -78,12 +93,10 @@ class MakerStarsHome extends StatelessWidget {
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 16),
-          Text('Bienvenue, $displayName', textAlign: TextAlign.center),
+          Text('Bienvenue, ${widget.displayName}', textAlign: TextAlign.center),
           const SizedBox(height: 24),
           FilledButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => LibraryScreen(client: client),
-            )),
+            onPressed: () => setState(() => _showLibrary = true),
             icon: const Icon(Icons.library_music),
             label: const Text('Ma bibliothèque'),
           ),
