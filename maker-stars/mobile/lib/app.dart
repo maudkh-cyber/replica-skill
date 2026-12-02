@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/auth/profile_gate.dart';
 import 'features/library/library_screen.dart';
+import 'features/catalog/catalog_screen.dart';
 
 class MakerStarsApp extends StatelessWidget {
   const MakerStarsApp({super.key, required this.client});
@@ -55,9 +56,15 @@ class MakerStarsHome extends StatefulWidget {
 
 class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool _showLibrary = false;
+  bool _showCatalog = false;
 
   @override
   Widget build(BuildContext context) {
+    if (_showCatalog) {
+      return CatalogScreen(client: widget.client, onBack: () {
+        setState(() => _showCatalog = false);
+      });
+    }
     if (_showLibrary) {
       return LibraryScreen(client: widget.client, onBack: () {
         setState(() => _showLibrary = false);
@@ -95,6 +102,12 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
           const SizedBox(height: 16),
           Text('Bienvenue, ${widget.displayName}', textAlign: TextAlign.center),
           const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: () => setState(() => _showCatalog = true),
+            icon: const Icon(Icons.search),
+            label: const Text('Découvrir les chansons'),
+          ),
+          const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: () => setState(() => _showLibrary = true),
             icon: const Icon(Icons.library_music),
