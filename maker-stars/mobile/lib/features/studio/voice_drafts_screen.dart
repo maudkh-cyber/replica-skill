@@ -57,13 +57,19 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
   }
 
   Future<void> _play(VoiceDraft draft) async {
-    await _player.stop();
+    if (_selected != draft.id) {
+      await _player.stop();
+      if (!_active) return;
+      setState(() => _selected = null);
+      final file = await widget.store.fileFor(draft.id);
+      if (!_active) return;
+      await _player.setFilePath(file.path);
+      if (!_active) return;
+      setState(() => _selected = draft.id);
+    } else if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
     if (!_active) return;
-    final file = await widget.store.fileFor(draft.id);
-    if (!_active) return;
-    await _player.setFilePath(file.path);
-    if (!_active) return;
-    setState(() => _selected = draft.id);
     unawaited(_player.play().catchError((Object error) {
       if (_active) setState(() => _error = 'Lecture impossible.');
     }));
