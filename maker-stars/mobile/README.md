@@ -18,7 +18,7 @@ flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co --dart-d
 ```
 
 ## Étapes encore nécessaires
-- Profil utilisateur après connexion : le schéma exige une ligne app.user_profiles avant d'ajouter un favori. Ne pas présenter les favoris comme intégralement opérationnels avant ce raccordement et les tests.
+- Le profil après connexion est raccordé au code Flutter via les RPC maker_stars_get_profile et maker_stars_save_profile. Appliquer la migration 202612020003 et exécuter les tests profile_security.sql ; vérifier la création du profil, le pseudo affiché et l'accès à la bibliothèque sur deux comptes.
 - Vérifier le changement de compte, la déconnexion, les erreurs réseau, la récupération après redémarrage, et les limites OTP.
 - Ajouter consentements, suppression de compte, catalogue autorisé et studio audio; l'accueil indique explicitement les sections non fonctionnelles.
 - Ne connecter aucun compte de paiement réel. Construire d'abord Android de test puis iOS avec Xcode/macOS ou CI adaptée, vérifier la signature et les exigences des stores.
