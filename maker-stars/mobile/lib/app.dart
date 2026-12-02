@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'features/auth/auth_screen.dart';
+import 'features/library/library_screen.dart';
+
+class MakerStarsApp extends StatelessWidget {
+  const MakerStarsApp({super.key, required this.client});
+  final SupabaseClient client;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Maker Stars',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        brightness: Brightness.dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFD04FCB),
+          brightness: Brightness.dark,
+        ),
+        scaffoldBackgroundColor: const Color(0xFF170E2D),
+      ),
+      home: StreamBuilder<AuthState>(
+        stream: client.auth.onAuthStateChange,
+        builder: (context, snapshot) {
+          final user = client.auth.currentUser;
+          if (user == null) return AuthScreen(client: client);
+          return MakerStarsHome(key: ValueKey(user.id), client: client);
+        },
+      ),
+    );
+  }
+}
+
+class MakerStarsHome extends StatelessWidget {
+  const MakerStarsHome({super.key, required this.client});
+  final SupabaseClient client;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Maker Stars'),
+        actions: [
+          IconButton(
+            tooltip: 'Se déconnecter',
+            onPressed: () async {
+              try {
+                await client.auth.signOut();
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Déconnexion impossible.')),
+                  );
+                }
+              }
+            },
+            icon: const Icon(Icons.logout),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(24),
+        children: [
+          const Icon(Icons.music_note, size: 60, color: Color(0xFFFFCF78)),
+          const SizedBox(height: 12),
+          Text('Chaque voix mérite de briller',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => LibraryScreen(client: client),
+            )),
+            icon: const Icon(Icons.library_music),
+            label: const Text('Ma bibliothèque'),
+          ),
+          const SizedBox(height: 24),
+          const Card(child: ListTile(
+            leading: Icon(Icons.favorite_outline),
+            title: Text('Maker Stars Solidaire'),
+            subtitle: Text('Espace en cours de développement.'),
+          )),
+          const Card(child: ListTile(
+            leading: Icon(Icons.mic_none),
+            title: Text('Studio de chant'),
+            subtitle: Text('Enregistrement audio en préparation.'),
+          )),
+        ],
+      ),
+    );
+  }
+}
