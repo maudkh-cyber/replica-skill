@@ -2,6 +2,7 @@
 // until the replacement package is migrated and tested on both platforms.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'maker_stars_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/auth/profile_gate.dart';
@@ -20,15 +21,7 @@ class MakerStarsApp extends StatelessWidget {
     return MaterialApp(
       title: 'Maker Stars',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFD04FCB),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF170E2D),
-      ),
+      theme: MakerStarsTheme.dark,
       home: StreamBuilder<AuthState>(
         stream: client.auth.onAuthStateChange,
         builder: (context, snapshot) {
@@ -120,7 +113,7 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Icon(Icons.music_note, size: 60, color: Color(0xFFFFCF78)),
+          const Icon(Icons.music_note, size: 60, color: MakerStarsTheme.gold),
           const SizedBox(height: 12),
           Text('Chaque voix mérite de briller',
             textAlign: TextAlign.center,
