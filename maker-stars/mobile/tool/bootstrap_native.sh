@@ -14,7 +14,7 @@ if [[ -e "$target" || -L "$target" ]]; then
 fi
 
 # Provisional application identifier; confirm ownership before store release.
-flutter create --no-pub --platforms=android,ios \
+flutter create --no-pub --platforms=android \
   --org com.makerstars --project-name maker_stars "$target"
 
 # Discard only the generated counter-app test, never existing user files.
@@ -28,7 +28,6 @@ cp "$source_dir/pubspec.yaml" "$target/pubspec.yaml"
 # external storage access, or cleartext networking.
 python3 - "$target" <<'PY'
 import sys
-import plistlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 root = Path(sys.argv[1])
@@ -42,12 +41,35 @@ for permission in ("android.permission.INTERNET", "android.permission.RECORD_AUD
         el = ET.Element("uses-permission", {f"{{{ns}}}name": permission})
         node.insert(0, el)
 tree.write(manifest, encoding="utf-8", xml_declaration=True)
-plist = root / "ios/Runner/Info.plist"
-with plist.open("rb") as stream:
-    data = plistlib.load(stream)
-data["NSMicrophoneUsageDescription"] = "Maker Stars utilise le microphone uniquement lorsque tu choisis d’enregistrer ta voix."
-with plist.open("wb") as stream:
-    plistlib.dump(data, stream, sort_keys=False)
+# Prevent sensitive local drafts and auth data from normal backup or transfer.
+application = node.find("application")
+if application is None:
+    raise RuntimeError("Missing Android application element")
+application.set(f"{{{ns}}}allowBackup", "false")
+application.set(f"{{{ns}}}fullBackupContent", "false")
+application.set(f"{{{ns}}}dataExtractionRules", "@xml/maker_stars_data_extraction")
+application.set(f"{{{ns}}}label", "Maker Stars")
+rules = manifest.parent / "res/xml/maker_stars_data_extraction.xml"
+rules.parent.mkdir(parents=True, exist_ok=True)
+rules.write_text("""<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>
+""", encoding="utf-8")
+tree.write(manifest, encoding="utf-8", xml_declaration=True)
 PY
 echo "Development scaffold created: $target"
 echo "Run flutter pub get, flutter analyze and flutter test inside it."
