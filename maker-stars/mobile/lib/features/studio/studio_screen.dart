@@ -1,0 +1,262 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:io';
+import 'package:record/record.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
+
+enum _TakeState { idle, recording, paused, ready }
+
+/// Private, temporary, voice-only rehearsal. No upload or background recording.
+/// Leaving this screen discards the take. Persistent drafts are a separate feature.
+class StudioScreen extends StatefulWidget {
+  const StudioScreen({super.key, required this.onBack});
+  final VoidCallback onBack;
+
+  @override
+  State<StudioScreen> createState() => _StudioScreenState();
+}
+
+class _StudioScreenState extends State<StudioScreen>
+    with WidgetsBindingObserver {
+  final _recorder = AudioRecorder();
+  final _player = AudioPlayer();
+  _TakeState _state = _TakeState.idle;
+  Directory? _directory;
+  String? _path;
+  Timer? _limit;
+  Future<void> _pending = Future<void>.value();
+  bool _busy = false;
+  bool _closed = false;
+  bool _requestingPermission = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The permission prompt can temporarily make the app inactive.
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        (state == AppLifecycleState.inactive && !_requestingPermission)) {
+      _close();
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _run(Future<void> Function() action) {
+    if (_busy || _closed) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _pending = _execute(action);
+  }
+
+  Future<void> _execute(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {
+      if (mounted && !_closed) {
+        setState(() => _error = 'Opération audio interrompue. Quitte le studio et réessaie si nécessaire.');
+      }
+    } finally {
+      if (mounted && !_closed) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _start() async {
+    if (_state != _TakeState.idle) return;
+    _requestingPermission = true;
+    bool allowed;
+    try {
+      allowed = await _recorder.hasPermission();
+    } finally {
+      _requestingPermission = false;
+    }
+    if (_closed) return;
+    if (!allowed) {
+      setState(() => _error = 'Autorise le microphone dans les réglages pour enregistrer.');
+      return;
+    }
+    final root = await getTemporaryDirectory();
+    _directory = await root.createTemp('maker_stars_take_');
+    _path = '${_directory!.path}/voice.m4a';
+    if (_closed) return;
+    await _recorder.start(
+      const RecordConfig(encoder: AudioEncoder.aacLc),
+      path: _path!,
+    );
+    if (_closed) return;
+    setState(() => _state = _TakeState.recording);
+    // Cap the whole take, including pauses, at five minutes.
+    _limit = Timer(const Duration(minutes: 5), () {
+      // Fail closed even if another native operation is still pending.
+      _close();
+      if (mounted) setState(() {});
+    });
+  }
+
+  Future<void> _pause() async {
+    await _recorder.pause();
+    if (mounted && !_closed) setState(() => _state = _TakeState.paused);
+  }
+
+  Future<void> _resume() async {
+    await _recorder.resume();
+    if (mounted && !_closed) setState(() => _state = _TakeState.recording);
+  }
+
+  Future<void> _finish() async {
+    _limit?.cancel();
+    final result = await _recorder.stop();
+    if (_closed) return;
+    final path = _path;
+    if (path == null || result != path || !await File(path).exists() ||
+        await File(path).length() == 0) {
+      await _discard();
+      throw StateError('Empty or invalid recording');
+    }
+    if (_closed) return;
+    await _player.setFilePath(path);
+    if (mounted && !_closed) setState(() => _state = _TakeState.ready);
+  }
+
+  Future<void> _play() async {
+    if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
+    if (_closed) return;
+    // play() completes at the end of playback; do not lock the pause button.
+    unawaited(_player.play().catchError((Object error) {
+      if (mounted && !_closed) {
+        setState(() => _error = 'Lecture impossible.');
+      }
+    }));
+  }
+
+  Future<void> _discard() async {
+    await _player.stop();
+    final dir = _directory;
+    if (dir != null && await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+    _directory = null;
+    _path = null;
+    if (mounted && !_closed) setState(() => _state = _TakeState.idle);
+  }
+
+  Future<void> _cleanup() async {
+    // Wait for any permission prompt or outstanding native command before
+    // disposal, so a late start cannot keep the microphone open.
+    await _pending;
+    try {
+      await _recorder.cancel();
+    } catch (_) {
+      // Dispose is attempted regardless.
+    }
+    try {
+      await _recorder.dispose();
+    } catch (_) {}
+    try {
+      await _player.dispose();
+    } catch (_) {}
+    final dir = _directory;
+    try {
+      if (dir != null && await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+    } catch (_) {}
+  }
+
+  void _close() {
+    if (_closed) return;
+    _closed = true;
+    _limit?.cancel();
+    unawaited(_cleanup());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = !_busy && !_closed;
+    final recording = _state == _TakeState.recording;
+    final paused = _state == _TakeState.paused;
+    return Scaffold(
+      appBar: AppBar(
+        leading: BackButton(onPressed: widget.onBack),
+        title: const Text('Studio de chant'),
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const Icon(Icons.mic, size: 72, color: Color(0xFFFFCF78)),
+            const SizedBox(height: 16),
+            Text('Répétition libre', textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 12),
+            const Text('Ta voix seule, sur cet appareil. Cette prise temporaire est effacée en quittant le studio. Aucun accompagnement ni envoi en ligne.'),
+            const SizedBox(height: 24),
+            if (_closed)
+              const Text('Session terminée ou interrompue. Retourne à l’accueil pour recommencer.'),
+            if (_busy && !_closed) const LinearProgressIndicator(),
+            if (_error != null && !_closed) Text(_error!),
+            if (_state == _TakeState.idle && !_closed)
+              FilledButton.icon(
+                onPressed: active ? () => _run(_start) : null,
+                icon: const Icon(Icons.fiber_manual_record),
+                label: const Text('Enregistrer ma voix'),
+              ),
+            if ((recording || paused) && !_closed) ...[
+              Text(recording ? 'Enregistrement en cours' : 'En pause',
+                textAlign: TextAlign.center),
+              FilledButton.icon(
+                onPressed: active ? () => _run(recording ? _pause : _resume) : null,
+                icon: Icon(recording ? Icons.pause : Icons.play_arrow),
+                label: Text(recording ? 'Pause' : 'Reprendre'),
+              ),
+              OutlinedButton(
+                onPressed: active ? () => _run(_finish) : null,
+                child: const Text('Terminer'),
+              ),
+            ],
+            if (_state == _TakeState.ready && !_closed) ...[
+              StreamBuilder<PlayerState>(
+                stream: _player.playerStateStream,
+                builder: (context, snapshot) {
+                  final playing = (snapshot.data?.playing ?? false) &&
+                      snapshot.data?.processingState != ProcessingState.completed;
+                  return FilledButton.icon(
+                    onPressed: active ? () => _run(playing ? _player.pause : _play) : null,
+                    icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                    label: Text(playing ? 'Pause lecture' : 'Réécouter'),
+                  );
+                },
+              ),
+              OutlinedButton.icon(
+                onPressed: active ? () => _run(_discard) : null,
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Effacer la prise'),
+              ),
+            ],
+            const SizedBox(height: 16),
+            const Text('Durée maximale de la session : 5 minutes.'),
+          ],
+        ),
+      ),
+    );
+  }
+}
