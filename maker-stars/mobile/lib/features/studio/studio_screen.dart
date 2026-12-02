@@ -44,10 +44,11 @@ class _StudioScreenState extends State<StudioScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The permission prompt can temporarily make the app inactive.
+    if (_requestingPermission) return;
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
-        (state == AppLifecycleState.inactive && !_requestingPermission)) {
+        state == AppLifecycleState.inactive) {
       _close();
       if (mounted) setState(() {});
     }
@@ -86,6 +87,11 @@ class _StudioScreenState extends State<StudioScreen>
       _requestingPermission = false;
     }
     if (_closed || !widget.store.isCurrentUser()) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      _close();
+      if (mounted) setState(() {});
+      return;
+    }
     if (!allowed) {
       setState(() => _error = 'Autorise le microphone dans les réglages pour enregistrer.');
       return;
