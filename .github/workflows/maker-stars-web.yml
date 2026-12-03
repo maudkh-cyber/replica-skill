@@ -39,6 +39,11 @@ jobs:
           void main() {
             testWidgets('Preview navigation', (tester) async {
               await tester.pumpWidget(const MakerStarsWebPreview());
+              expect(find.text('Accueil'), findsOneWidget);
+              expect(find.text('Chanter'), findsOneWidget);
+              expect(find.text('Studio'), findsOneWidget);
+              expect(find.text('Communauté'), findsOneWidget);
+              expect(find.text('Profil'), findsOneWidget);
               expect(find.text('Chaque voix mérite de briller'), findsOneWidget);
               await tester.tap(find.text('Chanter — découvrir le studio'));
               await tester.pumpAndSettle();
@@ -46,7 +51,10 @@ jobs:
               await tester.tap(find.text('Solidaire'));
               await tester.pumpAndSettle();
               expect(find.text('Maker Stars Solidaire'), findsOneWidget);
-              await tester.tap(find.text('Créations'));
+              await tester.tap(find.text('Profil'));
+              await tester.pumpAndSettle();
+              await tester.ensureVisible(find.text('Mes créations'));
+              await tester.tap(find.text('Mes créations'));
               await tester.pumpAndSettle();
               expect(find.text('Bibliothèque musicale'), findsOneWidget);
             });
