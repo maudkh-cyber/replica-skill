@@ -8,7 +8,18 @@ publiquement. iOS est reporté.
 ## Récupération
 Dans GitHub Actions, ouvrir le dernier run Android réussi correspondant à
 une révision qui contient lib/preview_app.dart et le thème Maker Stars.
-Télécharger l'artefact maker-stars-android-debug et extraire app-debug.apk.
+Télécharger l'artefact `maker-stars-android-debug-apks`, puis extraire les APK.
+Choisir d'abord `app-universal-debug.apk`. Si l'appareil indique une
+incompatibilité, relever sa version Android et son architecture exacte avant
+un nouvel essai. Les variantes ARM 32 bits (`app-armeabi-v7a-debug.apk`),
+ARM 64 bits (`app-arm64-v8a-debug.apk`) et x86_64 (`app-x86_64-debug.apk`)
+ne sont pas interchangeables. Vérifier les noms et architectures dans le
+rapport `maker-stars-android-report` du même run.
+Le run doit être réussi : les artefacts peuvent aussi être publiés après un
+échec. Comparer la version Android minimale (`sdkVersion`) du rapport avec
+celle de l'appareil. Ne pas contourner les protections de sécurité.
+En cas de conflit de signature avec une ancienne version, ne pas désinstaller
+avant d'avoir préservé les créations locales.
 Ne pas utiliser les APK antérieurs au mode découverte : ils peuvent exiger
 la configuration Supabase. Vérifier la révision du run avant installation.
 
@@ -17,7 +28,10 @@ la configuration Supabase. Vérifier la révision du run avant installation.
    ne pas désactiver Play Protect. Ouvrir Maker Stars.
 2. Vérifier que l'accueil s'affiche sans demande de compte et que le mode
    découverte est clairement indiqué.
-3. Vérifier la lisibilité des textes et le thème prune doux sur un petit écran.
+3. Vérifier la lisibilité des textes et le thème prune doux sur un petit écran
+   et sur tablette, en portrait et paysage. Vérifier le microphone doré,
+   la signature « Chaque voix mérite de briller » et les cinq onglets de
+   navigation. Tester également une taille de texte agrandie.
 4. Appuyer sur Chanter, refuser le microphone, vérifier qu'aucune capture ne démarre.
 5. Autoriser ensuite le microphone, enregistrer une courte prise vocale non
    sensible, mettre en pause, reprendre et terminer.
@@ -27,8 +41,15 @@ la configuration Supabase. Vérifier la révision du run avant installation.
 8. Tester le verrouillage de l'écran et un changement d'application pendant
    une prise. Vérifier que le microphone ne reste pas actif.
 9. Tester le démarrage sans réseau et le refus de permission.
-10. Vérifier que les sections catalogue, Premium et Solidaire restent clairement
-    signalées comme indisponibles, sans simuler un paiement ou une association.
+10. Ouvrir Catalogue et karaoké et essayer la chanson originale de 16 secondes.
+    Vérifier la lecture, la pause et la progression des paroles. Ne pas attendre
+    d'enregistrement simultané avec l'accompagnement : il n'est pas implémenté.
+11. Vérifier que les fonctions en attente des sections Premium, Concours, Duos
+    et Solidaire sont explicitement signalées, sans simuler de paiement,
+    d'inscription ou de partenariat.
+12. Noter séparément les résultats sur émulateur et sur appareil physique.
+    La réussite Android 12 sur émulateur x86_64 ne prouve pas la compatibilité
+    avec une tablette ARM ni la qualité du microphone réel.
 
 ## Remonter un problème
 Noter modèle de téléphone, version Android, étape, résultat observé,
