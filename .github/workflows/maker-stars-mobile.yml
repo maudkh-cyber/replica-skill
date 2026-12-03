@@ -40,24 +40,46 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-      - name: Build development APK
+      - name: Build architecture-specific development APKs
         working-directory: ${{ runner.temp }}/maker-stars-build
         env:
           SUPABASE_URL: ${{ vars.MAKER_STARS_STAGING_URL }}
           SUPABASE_KEY: ${{ vars.MAKER_STARS_STAGING_PUBLISHABLE_KEY }}
         run: |
           if [[ -z "$SUPABASE_URL" && -z "$SUPABASE_KEY" ]]; then
-            flutter build apk --debug
+            flutter build apk --debug --split-per-abi
           elif [[ "$SUPABASE_URL" =~ ^https://[a-zA-Z0-9-]+\.supabase\.co$ && "$SUPABASE_KEY" == sb_publishable_* ]]; then
-            flutter build apk --debug --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_KEY"
+            flutter build apk --debug --split-per-abi --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_KEY"
           else
             echo 'Invalid staging configuration: use a Supabase HTTPS project URL and publishable key only.' >&2
             exit 1
           fi
+      - name: Verify Android packages
+        working-directory: ${{ runner.temp }}/maker-stars-build
+        run: |
+          set -euo pipefail
+          build_tools="$(find "${ANDROID_HOME:?}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          report="$RUNNER_TEMP/maker-stars-apk-validation.txt"
+          : > "$report"
+          for apk in build/app/outputs/flutter-apk/app-*-debug.apk; do
+            echo "== $(basename "$apk") ==" | tee -a "$report"
+            sha256sum "$apk" | tee -a "$report"
+            unzip -t "$apk" | tail -n 1 | tee -a "$report"
+            "$build_tools/aapt" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|application-label:|native-code:)' | tee -a "$report"
+            "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee -a "$report"
+            echo | tee -a "$report"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: maker-stars-android-debug
-          path: ${{ runner.temp }}/maker-stars-build/build/app/outputs/flutter-apk/app-debug.apk
+          name: maker-stars-android-debug-apks
+          path: ${{ runner.temp }}/maker-stars-build/build/app/outputs/flutter-apk/app-*-debug.apk
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maker-stars-android-report
+          path: ${{ runner.temp }}/maker-stars-apk-validation.txt
+          if-no-files-found: error
+          retention-days: 7
+
 
