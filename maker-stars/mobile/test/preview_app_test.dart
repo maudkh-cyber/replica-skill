@@ -25,7 +25,7 @@ void main() {
     await tester.pumpWidget(const PreviewApp());
     await tester.scrollUntilVisible(find.text('Catalogue et karaoké'), 180);
     await tester.tap(find.text('Catalogue et karaoké'));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(find.text('Une étoile'), findsOneWidget);
     expect(find.text('Une étoile au creux de ma voix'), findsOneWidget);
   });
@@ -33,6 +33,8 @@ void main() {
   testWidgets('solidarity has a distinct navigable screen', (tester) async {
     await tester.pumpWidget(const PreviewApp());
     await tester.scrollUntilVisible(find.text('Maker Stars Solidaire'), 180);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -120));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Maker Stars Solidaire'));
     await tester.pumpAndSettle();
     expect(find.text('Associations et accompagnement'), findsOneWidget);
