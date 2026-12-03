@@ -9,6 +9,7 @@ void main() {
     await tester.pumpWidget(const PreviewApp());
     expect(find.text('Maker Stars'), findsOneWidget);
     expect(find.text('Chaque voix mérite de briller'), findsOneWidget);
+    expect(find.textContaining('Version découverte hors ligne'), findsOneWidget);
     for (final label in ['Accueil', 'Chanter', 'Studio', 'Communauté', 'Profil']) {
       expect(find.widgetWithText(NavigationDestination, label), findsOneWidget);
     }
@@ -18,9 +19,6 @@ void main() {
       find.widgetWithText(OutlinedButton, 'Mes créations vocales'), 180);
     expect(find.widgetWithText(OutlinedButton, 'Mes créations vocales'),
         findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.textContaining('Version découverte hors ligne'), 180);
-    expect(find.textContaining('Version découverte hors ligne'), findsOneWidget);
   });
 
   testWidgets('karaoke discovery opens a practice song', (tester) async {
