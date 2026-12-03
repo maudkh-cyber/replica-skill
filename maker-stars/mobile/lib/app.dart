@@ -3,6 +3,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'maker_stars_theme.dart';
+import 'widgets/maker_stars_hero.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/auth/profile_gate.dart';
@@ -113,13 +114,12 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Icon(Icons.music_note, size: 60, color: MakerStarsTheme.gold),
-          const SizedBox(height: 12),
-          Text('Chaque voix mérite de briller',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 16),
           Text('Bienvenue, ${widget.displayName}', textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          MakerStarsHero(
+            onSing: () => setState(() => _showStudio = true),
+            actionLabel: 'Chanter — répétition libre',
+          ),
           const SizedBox(height: 24),
           FilledButton.icon(
             onPressed: () => setState(() => _showCatalog = true),

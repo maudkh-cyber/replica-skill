@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="480" viewBox="0 0 1080 480" role="img" aria-labelledby="title desc">
+<title id="title">Maker Stars — Chaque voix mérite de briller</title>
+<desc id="desc">Illustration originale de microphone doré, ondes musicales et étoiles discrètes sur fond violet nuit.</desc>
+<defs>
+ <linearGradient id="night" x2="1" y2="1"><stop stop-color="#201B29"/><stop offset="1" stop-color="#40334F"/></linearGradient>
+ <linearGradient id="gold" x2="1" y2="1"><stop stop-color="#F5DDB0"/><stop offset="1" stop-color="#B68A53"/></linearGradient>
+ <radialGradient id="halo"><stop stop-color="#B5A2D0" stop-opacity=".24"/><stop offset="1" stop-color="#B5A2D0" stop-opacity="0"/></radialGradient>
+ 
+</defs>
+<rect width="1080" height="480" rx="40" fill="url(#night)"/>
+<ellipse cx="770" cy="230" rx="300" ry="230" fill="url(#halo)"/>
+<g fill="none" stroke="#B5A2D0" opacity=".2" stroke-width="2"><circle cx="770" cy="240" r="170"/><circle cx="770" cy="240" r="202"/></g>
+<g transform="translate(770 220)">
+ <rect x="-56" y="-112" width="112" height="174" rx="56" fill="url(#gold)"/>
+ <g fill="#201B29" opacity=".35"><circle cx="-6" cy="-98" r="1.8"/><circle cx="6" cy="-98" r="1.8"/><circle cx="-30" cy="-86" r="1.8"/><circle cx="-18" cy="-86" r="1.8"/><circle cx="-6" cy="-86" r="1.8"/><circle cx="6" cy="-86" r="1.8"/><circle cx="18" cy="-86" r="1.8"/><circle cx="30" cy="-86" r="1.8"/><circle cx="-30" cy="-74" r="1.8"/><circle cx="-18" cy="-74" r="1.8"/><circle cx="-6" cy="-74" r="1.8"/><circle cx="6" cy="-74" r="1.8"/><circle cx="18" cy="-74" r="1.8"/><circle cx="30" cy="-74" r="1.8"/><circle cx="-42" cy="-62" r="1.8"/><circle cx="-30" cy="-62" r="1.8"/><circle cx="-18" cy="-62" r="1.8"/><circle cx="-6" cy="-62" r="1.8"/><circle cx="6" cy="-62" r="1.8"/><circle cx="18" cy="-62" r="1.8"/><circle cx="30" cy="-62" r="1.8"/><circle cx="42" cy="-62" r="1.8"/><circle cx="-42" cy="-50" r="1.8"/><circle cx="-30" cy="-50" r="1.8"/><circle cx="-18" cy="-50" r="1.8"/><circle cx="-6" cy="-50" r="1.8"/><circle cx="6" cy="-50" r="1.8"/><circle cx="18" cy="-50" r="1.8"/><circle cx="30" cy="-50" r="1.8"/><circle cx="42" cy="-50" r="1.8"/><circle cx="-42" cy="-38" r="1.8"/><circle cx="-30" cy="-38" r="1.8"/><circle cx="-18" cy="-38" r="1.8"/><circle cx="-6" cy="-38" r="1.8"/><circle cx="6" cy="-38" r="1.8"/><circle cx="18" cy="-38" r="1.8"/><circle cx="30" cy="-38" r="1.8"/><circle cx="42" cy="-38" r="1.8"/><circle cx="-42" cy="-26" r="1.8"/><circle cx="-30" cy="-26" r="1.8"/><circle cx="-18" cy="-26" r="1.8"/><circle cx="-6" cy="-26" r="1.8"/><circle cx="6" cy="-26" r="1.8"/><circle cx="18" cy="-26" r="1.8"/><circle cx="30" cy="-26" r="1.8"/><circle cx="42" cy="-26" r="1.8"/><circle cx="-30" cy="-14" r="1.8"/><circle cx="-18" cy="-14" r="1.8"/><circle cx="-6" cy="-14" r="1.8"/><circle cx="6" cy="-14" r="1.8"/><circle cx="18" cy="-14" r="1.8"/><circle cx="30" cy="-14" r="1.8"/><circle cx="-30" cy="-2" r="1.8"/><circle cx="-18" cy="-2" r="1.8"/><circle cx="-6" cy="-2" r="1.8"/><circle cx="6" cy="-2" r="1.8"/><circle cx="18" cy="-2" r="1.8"/><circle cx="30" cy="-2" r="1.8"/></g>
+ <path d="M-86 4v16a86 86 0 0 0 172 0V4M0 106v53m-54 0h108" fill="none" stroke="url(#gold)" stroke-width="13" stroke-linecap="round"/>
+</g>
+<g stroke="#B5A2D0" stroke-width="7" stroke-linecap="round" opacity=".55">
+ <path d="M555 213v54m-22-34v14m44-60v106m386-80v54m22-34v14m-44-60v106"/>
+</g>
+<g fill="#E5C48B"><path d="M620 88l5 13 13 5-13 5-5 13-5-13-13-5 13-5zM934 104l4 10 10 4-10 4-4 10-4-10-10-4 10-4zM912 367l5 13 13 5-13 5-5 13-5-13-13-5 13-5z"/><circle cx="594" cy="346" r="3"/><circle cx="878" cy="69" r="3"/><circle cx="1004" cy="320" r="3"/></g>
+<!-- The left area is deliberately empty for a localized, accessible native UI title and CTA. -->
+</svg>

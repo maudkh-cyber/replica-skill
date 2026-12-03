@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'maker_stars_theme.dart';
+import 'widgets/maker_stars_hero.dart';
 import 'features/studio/studio_screen.dart';
 import 'features/studio/voice_drafts_screen.dart';
 import 'features/studio/voice_draft_store.dart';
@@ -137,26 +138,9 @@ class _PreviewHomeState extends State<PreviewHome> {
           const SizedBox(height: 12),
           const Text('Version découverte hors ligne. Les prises restent sur cet appareil et sont accessibles à toute personne utilisant ce mode. Aucun contenu sensible.', style: TextStyle(fontSize: 12)),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: [Color(0xFF463651), Color(0xFF30263F)],
-                begin: Alignment.topLeft, end: Alignment.bottomRight),
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: MakerStarsTheme.orchid.withAlpha(75)),
-            ),
-            child: Column(children: [
-              const Icon(Icons.auto_awesome, color: MakerStarsTheme.gold, size: 28),
-              const SizedBox(height: 10),
-              Text('Chaque voix mérite de briller', textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 10),
-              const Text('Chante, crée et partage ta passion.', textAlign: TextAlign.center),
-              const SizedBox(height: 16),
-              SizedBox(width: double.infinity, child: FilledButton.icon(
-                onPressed: () => _open(1), icon: const Icon(Icons.mic),
-                label: const Text('Chanter — répétition libre'))),
-            ]),
+          MakerStarsHero(
+            onSing: () => _open(1),
+            actionLabel: 'Chanter — répétition libre',
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(onPressed: () => _open(2), icon: const Icon(Icons.library_music),

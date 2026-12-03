@@ -23,6 +23,8 @@ mkdir -p "$target/test"
 cp -R "$source_dir/lib/." "$target/lib/"
 cp -R "$source_dir/test/." "$target/test/"
 cp "$source_dir/pubspec.yaml" "$target/pubspec.yaml"
+mkdir -p "$target/assets"
+cp -R "$source_dir/assets/." "$target/assets/"
 
 # Configure only necessary permissions. Do not enable background audio,
 # external storage access, or cleartext networking.

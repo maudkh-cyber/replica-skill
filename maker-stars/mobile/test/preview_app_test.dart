@@ -2,12 +2,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maker_stars/preview_app.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:maker_stars/widgets/maker_stars_hero.dart';
 
 void main() {
   testWidgets('offline first launch offers five tabs and explains privacy',
       (tester) async {
     await tester.pumpWidget(const PreviewApp());
     expect(find.text('Maker Stars'), findsOneWidget);
+    expect(find.byType(MakerStarsHero), findsOneWidget);
+    expect(find.byType(SvgPicture), findsOneWidget);
     expect(find.text('Chaque voix mérite de briller'), findsOneWidget);
     expect(find.textContaining('Version découverte hors ligne'), findsOneWidget);
     for (final label in ['Accueil', 'Chanter', 'Studio', 'Communauté', 'Profil']) {
