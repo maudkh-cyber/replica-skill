@@ -4,6 +4,7 @@ import 'maker_stars_theme.dart';
 import 'features/studio/studio_screen.dart';
 import 'features/studio/voice_drafts_screen.dart';
 import 'features/studio/voice_draft_store.dart';
+import 'features/karaoke/karaoke_screen.dart';
 
 /// Local preview never impersonates an authenticated online account.
 class PreviewApp extends StatelessWidget {
@@ -41,6 +42,9 @@ class _PreviewHomeState extends State<PreviewHome> {
     if (_screen == 2) {
       return VoiceDraftsScreen(store: _store, onBack: _home);
     }
+    if (_screen == 3) {
+      return KaraokeScreen(onBack: _home);
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Maker Stars')),
       body: SafeArea(
@@ -73,10 +77,12 @@ class _PreviewHomeState extends State<PreviewHome> {
               label: const Text('Mes créations vocales'),
             ),
             const SizedBox(height: 20),
-            const Card(child: ListTile(
-              leading: Icon(Icons.queue_music),
-              title: Text('Catalogue et karaoké'),
-              subtitle: Text('À venir : accompagnements et paroles sous licence.'),
+            Card(child: ListTile(
+              leading: const Icon(Icons.queue_music),
+              title: const Text('Catalogue et karaoké'),
+              subtitle: const Text('Découvrir une chanson originale.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => setState(() => _screen = 3),
             )),
             const Card(child: ListTile(
               leading: Icon(Icons.favorite_outline),
@@ -94,3 +100,4 @@ class _PreviewHomeState extends State<PreviewHome> {
     );
   }
 }
+
