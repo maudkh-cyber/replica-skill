@@ -65,7 +65,7 @@ jobs:
           flutter pub get
           flutter analyze
           flutter test
-          flutter build web --release --base-href ./
+          flutter build web --release
           test -s build/web/index.html
           test -s build/web/main.dart.js
       - uses: actions/upload-artifact@v4
