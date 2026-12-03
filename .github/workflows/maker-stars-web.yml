@@ -1,0 +1,76 @@
+name: Maker Stars Web preview
+on:
+  push:
+    branches:
+      - maker-stars/library-mvp
+    paths:
+      - 'maker-stars/web-preview/**'
+      - 'maker-stars/mobile/lib/maker_stars_theme.dart'
+      - '.github/workflows/maker-stars-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maker-stars-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
+          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+      - name: Generate Web preview
+        run: |
+          set -euo pipefail
+          flutter create --no-pub --platforms=web --project-name maker_stars "$RUNNER_TEMP/maker-stars-web"
+          cp maker-stars/web-preview/main.dart "$RUNNER_TEMP/maker-stars-web/lib/main.dart"
+          cp maker-stars/mobile/lib/maker_stars_theme.dart "$RUNNER_TEMP/maker-stars-web/lib/"
+          cat > "$RUNNER_TEMP/maker-stars-web/test/widget_test.dart" <<'DART'
+          import 'package:flutter_test/flutter_test.dart';
+          import 'package:maker_stars/main.dart';
+
+          void main() {
+            testWidgets('Preview navigation', (tester) async {
+              await tester.pumpWidget(const MakerStarsWebPreview());
+              expect(find.text('Chaque voix mérite de briller'), findsOneWidget);
+              await tester.tap(find.text('Chanter — découvrir le studio'));
+              await tester.pumpAndSettle();
+              expect(find.text('Studio de chant'), findsOneWidget);
+              await tester.tap(find.text('Solidaire'));
+              await tester.pumpAndSettle();
+              expect(find.text('Maker Stars Solidaire'), findsOneWidget);
+              await tester.tap(find.text('Créations'));
+              await tester.pumpAndSettle();
+              expect(find.text('Bibliothèque musicale'), findsOneWidget);
+            });
+          }
+          DART
+          python3 - "$RUNNER_TEMP/maker-stars-web/web/index.html" <<'PY'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          s = p.read_text().replace('<title>maker_stars</title>', '<title>Maker Stars</title>')
+          p.write_text(s)
+          PY
+      - name: Analyze, test and compile Web
+        working-directory: ${{ runner.temp }}/maker-stars-web
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build web --release --base-href ./
+          test -s build/web/index.html
+          test -s build/web/main.dart.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maker-stars-web-preview
+          path: ${{ runner.temp }}/maker-stars-web/build/web/
+          if-no-files-found: error
+          retention-days: 14
