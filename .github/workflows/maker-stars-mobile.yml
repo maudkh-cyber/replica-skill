@@ -81,8 +81,13 @@ jobs:
         run: |
           set -euo pipefail
           image='system-images;android-32;google_apis;x86_64'
-          sdkmanager "$image"
-          echo no | avdmanager create avd --force --name maker_stars_api32 --package "$image"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk_root" ]]; then echo "Android SDK root missing" >&2; exit 1; fi
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -type f -path "*/bin/sdkmanager" | sort -V | tail -n 1)"
+          if [[ ! -x "$sdkmanager_bin" ]]; then echo "Android command-line tools missing" >&2; exit 1; fi
+          export PATH="$(dirname "$sdkmanager_bin"):$sdk_root/emulator:$sdk_root/platform-tools:$PATH"
+          sdkmanager --sdk_root="$sdk_root" "emulator" "platform-tools" "$image"
+          printf "no\n" | avdmanager create avd --force --name maker_stars_api32 --package "$image"
           if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
           emulator -avd maker_stars_api32 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/maker-stars-emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
