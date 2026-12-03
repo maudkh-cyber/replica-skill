@@ -92,7 +92,14 @@ jobs:
           sdk_install_status=${PIPESTATUS[1]}
           set -o pipefail
           if (( sdk_install_status != 0 )); then exit "$sdk_install_status"; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           printf "no\n" | avdmanager create avd --force --name maker_stars_api32 --package "$image"
+          if [[ ! -f "$ANDROID_AVD_HOME/maker_stars_api32.ini" ]]; then
+            echo "Android virtual device was not created in the expected location." >&2
+            exit 1
+          fi
           if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
           emulator -avd maker_stars_api32 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/maker-stars-emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
@@ -124,16 +131,18 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: maker-stars-android-debug-apks
           path: ${{ runner.temp }}/maker-stars-packages/app-*-debug.apk
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: maker-stars-android-report
           path: ${{ runner.temp }}/maker-stars-apk-validation.txt
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
 
 
