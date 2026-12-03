@@ -19,6 +19,38 @@ class PreviewApp extends StatelessWidget {
       );
 }
 
+class _ClefPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 64, size.height / 64);
+    final ink = Paint()
+      ..color = MakerStarsTheme.gold
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final clef = Path()
+      ..moveTo(30, 49)
+      ..cubicTo(14, 53, 9, 36, 20, 26)
+      ..cubicTo(28, 18, 45, 10, 36, 5)
+      ..cubicTo(28, 0, 27, 16, 29, 27)
+      ..lineTo(36, 53)
+      ..cubicTo(39, 65, 20, 65, 22, 56);
+    canvas.drawPath(clef, ink);
+    canvas.drawPath(Path()..moveTo(30, 39)
+      ..cubicTo(19, 34, 30, 23, 40, 30)
+      ..cubicTo(50, 37, 43, 48, 32, 48), ink);
+    final star = Path()..moveTo(52, 8)..lineTo(54, 14)
+      ..lineTo(60, 16)..lineTo(54, 18)..lineTo(52, 24)
+      ..lineTo(50, 18)..lineTo(44, 16)..lineTo(50, 14)..close();
+    canvas.drawPath(star, Paint()..color = MakerStarsTheme.gold);
+    canvas.restore();
+  }
+  @override
+  bool shouldRepaint(covariant _ClefPainter oldDelegate) => false;
+}
+
 class PreviewHome extends StatefulWidget {
   const PreviewHome({super.key});
   @override
@@ -102,6 +134,8 @@ class _PreviewHomeState extends State<PreviewHome> {
             CircleAvatar(backgroundColor: Color(0xFF463651),
               child: Icon(Icons.person_outline, color: MakerStarsTheme.orchid)),
           ]),
+          const SizedBox(height: 12),
+          const Text('Version découverte hors ligne. Les prises restent sur cet appareil et sont accessibles à toute personne utilisant ce mode. Aucun contenu sensible.', style: TextStyle(fontSize: 12)),
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(20),
@@ -135,11 +169,7 @@ class _PreviewHomeState extends State<PreviewHome> {
           section('Chanter pour rapprocher'),
           tile(Icons.favorite_outline, 'Maker Stars Solidaire', 'Partage, associations et accompagnement', 6, accent: MakerStarsTheme.gold),
           const SizedBox(height: 10),
-          const Card(child: Padding(padding: EdgeInsets.all(16),
-            child: Text('Version découverte hors ligne. Aucun compte en ligne. '
-              'Tes prises restent sur cet appareil, sans synchronisation. '
-              'Toute personne ayant accès à cette application peut ouvrir les prises de ce mode. '
-              'N’enregistre pas de contenu sensible.'))),
+
         ];
     }
   }
@@ -152,10 +182,10 @@ class _PreviewHomeState extends State<PreviewHome> {
     return Scaffold(
       appBar: AppBar(
         leading: _screen != 0 ? BackButton(onPressed: _home) : null,
-        title: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Text('𝄞', style: TextStyle(color: MakerStarsTheme.gold, fontSize: 31)),
-          SizedBox(width: 8),
-          Text('Maker Stars', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Row(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(width: 34, height: 34, child: CustomPaint(painter: _ClefPainter())),
+          const SizedBox(width: 8),
+          const Text('Maker Stars', style: TextStyle(fontWeight: FontWeight.bold)),
         ]),
       ),
       body: SafeArea(child: Center(child: ConstrainedBox(
