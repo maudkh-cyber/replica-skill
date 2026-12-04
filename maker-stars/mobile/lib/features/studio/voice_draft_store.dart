@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'package:path_provider/path_provider.dart';
@@ -24,6 +25,8 @@ class VoiceDraftStore {
   static final _id = RegExp(r'^([0-9]{13})-([a-f0-9]{32})$');
   static const maxBytes = 50 * 1024 * 1024;
   static const maxDrafts = 50;
+  // Serialize saves across store instances in the same app isolate/account.
+  static final _saveQueues = <String, Future<void>>{};
 
   void _guard() {
     if (!_uuid.hasMatch(userId) || !isCurrentUser()) {
@@ -64,6 +67,23 @@ class VoiceDraftStore {
   }
 
   Future<VoiceDraft> save(File source) async {
+    _guard();
+    final key = userId.toLowerCase();
+    final previous = _saveQueues[key] ?? Future<void>.value();
+    final done = Completer<void>();
+    final completion = done.future;
+    _saveQueues[key] = completion;
+    try {
+      await previous;
+      _guard();
+      return await _saveSerially(source);
+    } finally {
+      done.complete();
+      if (identical(_saveQueues[key], completion)) _saveQueues.remove(key);
+    }
+  }
+
+  Future<VoiceDraft> _saveSerially(File source) async {
     _guard();
     final size = await source.length();
     if (size < 1 || size > maxBytes) throw StateError('Invalid audio size');

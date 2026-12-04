@@ -116,9 +116,15 @@ class _StudioScreenState extends State<StudioScreen>
     setState(() => _state = _TakeState.recording);
     // Cap the whole take, including pauses, at five minutes.
     _limit = Timer(const Duration(minutes: 5), () {
-      // Fail closed even if another native operation is still pending.
-      _close();
-      if (mounted) setState(() {});
+      if (!mounted || _closed) return;
+      // Preserve a normally completed take at the limit. If a native command
+      // is outstanding, fail closed rather than overlap recorder operations.
+      if (_busy || !widget.store.isCurrentUser()) {
+        _close();
+        setState(() {});
+        return;
+      }
+      _run(_finish);
     });
   }
 
@@ -323,7 +329,7 @@ class _StudioScreenState extends State<StudioScreen>
               ),
             ],
             const SizedBox(height: 16),
-            const Text('Au bout de 5 minutes, la prise est interrompue et sa suppression est demandée. Termine avant cette limite pour la réécouter.'),
+            const Text('Au bout de 5 minutes (pauses incluses), la prise s’arrête automatiquement et peut être réécoutée si elle est valide. Une interruption ou une opération audio en cours peut entraîner sa suppression.'),
           ],
         ),
       ),
