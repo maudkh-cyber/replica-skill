@@ -256,11 +256,13 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
     }
     if (!_active) return;
     await _player.seek(Duration.zero);
-    if (_active) setState(() {
-      _takeReady = false;
-      _saved = false;
-      _voicePath = null;
-    });
+    if (_active) {
+      setState(() {
+        _takeReady = false;
+        _saved = false;
+        _voicePath = null;
+      });
+    }
   }
 
   @override
