@@ -1,0 +1,96 @@
+name: Maker Stars database checks
+
+on:
+  push:
+    branches:
+      - maker-stars/library-mvp
+    paths:
+      - 'replica/schema.sql'
+      - 'maker-stars/supabase/**'
+      - '.github/workflows/maker-stars-db.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maker-stars-db-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sql-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: maker_stars_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d maker_stars_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGDATABASE: maker_stars_test
+      PGUSER: postgres
+      PGPASSWORD: local_ci_only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up disposable auth fixtures
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          -- Minimal PostgreSQL fixture, not a Supabase Auth implementation.
+          -- The runner owns this throwaway database. Never execute in production.
+          CREATE ROLE anon NOLOGIN NOSUPERUSER NOBYPASSRLS;
+          CREATE ROLE authenticated NOLOGIN NOSUPERUSER NOBYPASSRLS;
+          CREATE ROLE service_role NOLOGIN NOSUPERUSER BYPASSRLS;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY);
+          CREATE FUNCTION auth.uid() RETURNS uuid
+            LANGUAGE sql STABLE SET search_path = ''
+            AS $$
+              SELECT COALESCE(
+                NULLIF(pg_catalog.current_setting('request.jwt.claim.sub', true), ''),
+                NULLIF(pg_catalog.current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'
+              )::uuid
+            $$;
+          GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
+          GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated, service_role;
+          SQL
+      - name: Apply baseline and migrations
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f replica/schema.sql
+          for migration in maker-stars/supabase/migrations/*.sql; do
+            echo "Applying $migration"
+            psql -X -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Test profile, library and catalogue access isolation
+        run: |
+          set -euo pipefail
+          for test in maker-stars/supabase/tests/*_security.sql; do
+            echo "Running $test"
+            psql -X -v ON_ERROR_STOP=1 -f "$test"
+          done
+      - name: Verify test data rolled back
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF EXISTS (SELECT 1 FROM auth.users)
+              OR EXISTS (SELECT 1 FROM app.user_profiles)
+              OR EXISTS (SELECT 1 FROM app.catalog_tracks)
+              OR EXISTS (SELECT 1 FROM app.library_favorites) THEN
+              RAISE EXCEPTION 'Test fixtures remain after rollback';
+            END IF;
+          END $$;
+          SQL
