@@ -38,6 +38,8 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
   bool _busy = false;
   bool _closed = false;
   bool _permissionPrompt = false;
+  double _backingVolume = 0.65;
+  double _voiceVolume = 0.85;
   bool get _active => mounted && !_closed && widget.store.isCurrentUser();
   String? _error;
 
@@ -98,6 +100,7 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
       await file.writeAsBytes(wave.buffer.asUint8List());
       if (!_active) return;
       await _player.setFilePath(file.path);
+      await _player.setVolume(_backingVolume);
       if (_active) setState(() => _ready = true);
     } catch (_) {
       if (_active) setState(() => _error = 'Impossible de préparer la musique.');
@@ -137,6 +140,8 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
       await _player.seek(Duration.zero);
     }
     if (!_active) return;
+    await _player.setVolume(_backingVolume);
+    if (!_active) return;
     _playBacking();
   }
 
@@ -164,6 +169,7 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
     if (_recording || _takeReady || _saved) return;
     await _player.pause();
     await _player.seek(Duration.zero);
+    await _player.setVolume(_backingVolume);
     if (!_active) return;
     final recorder = _recorder ??= AudioRecorder();
     _permissionPrompt = true;
@@ -218,6 +224,7 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
     if (!_active) return;
     final voice = _voicePlayer ??= AudioPlayer();
     await voice.setFilePath(path);
+    await voice.setVolume(_voiceVolume);
     if (_active) setState(() => _takeReady = true);
   }
 
@@ -231,6 +238,8 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
     if (voice.processingState == ProcessingState.completed) {
       await voice.seek(Duration.zero);
     }
+    if (!_active) return;
+    await voice.setVolume(_voiceVolume);
     if (!_active) return;
     unawaited(voice.play().catchError((Object error) {
       if (_active) setState(() => _error = 'Réécoute impossible.');
@@ -354,6 +363,25 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
             builder: (context, snapshot) {
               final playing = (snapshot.data?.playing ?? false) &&
                 snapshot.data?.processingState != ProcessingState.completed;
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Volume musique : ${(_backingVolume * 100).round()} %'),
+                Slider(
+                  value: _backingVolume,
+                  divisions: 20,
+                  label: '${(_backingVolume * 100).round()} %',
+                  onChanged: !_ready || _busy || playing ? null : (value) {
+                    setState(() => _backingVolume = value);
+                  },
+                ),
+                const Text('À régler avant de lancer la musique ou l’enregistrement.'),
+              ]);
+            },
+          ),
+          StreamBuilder<PlayerState>(
+            stream: _player.playerStateStream,
+            builder: (context, snapshot) {
+              final playing = (snapshot.data?.playing ?? false) &&
+                snapshot.data?.processingState != ProcessingState.completed;
               return OutlinedButton.icon(
                 onPressed: !_ready || _busy ? null : () => _run(_listen),
                 icon: Icon(playing ? Icons.pause : Icons.play_arrow),
@@ -373,6 +401,25 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
             icon: const Icon(Icons.stop), label: const Text('Terminer la prise')),
         ],
         if (_takeReady && _voicePlayer != null) ...[
+          StreamBuilder<PlayerState>(
+            stream: _voicePlayer!.playerStateStream,
+            builder: (context, snapshot) {
+              final playing = (snapshot.data?.playing ?? false) &&
+                snapshot.data?.processingState != ProcessingState.completed;
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Volume de réécoute de la voix : ${(_voiceVolume * 100).round()} %'),
+                Slider(
+                  value: _voiceVolume,
+                  divisions: 20,
+                  label: '${(_voiceVolume * 100).round()} %',
+                  onChanged: _busy || playing ? null : (value) {
+                    setState(() => _voiceVolume = value);
+                  },
+                ),
+                const Text('Ce réglage de lecture ne modifie pas le fichier enregistré.'),
+              ]);
+            },
+          ),
           StreamBuilder<PlayerState>(
             stream: _voicePlayer!.playerStateStream,
             builder: (context, snapshot) {
