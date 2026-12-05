@@ -1,4 +1,4 @@
-name: Maker Stars audio engine checks
+name: Maker Stars integrated Android audio checks
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
     paths:
       - 'maker-stars/mobile/**'
       - '.github/workflows/maker-stars-audio.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,19 +17,102 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  audio-tests:
+  android:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install Flutter
         run: |
           git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
           echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
-      - name: Analyze and test mixer
-        working-directory: maker-stars/mobile
+      - name: Generate project
+        run: |
+          flutter --version
+          bash maker-stars/mobile/tool/bootstrap_native.sh "$RUNNER_TEMP/maker-stars-build"
+      - name: Analyze and test
+        working-directory: ${{ runner.temp }}/maker-stars-build
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build offline Android development APKs (no distribution)
+        working-directory: ${{ runner.temp }}/maker-stars-build
         run: |
           set -euo pipefail
-          flutter pub get
-          flutter analyze lib/features/studio/voice_mixer.dart test/voice_mixer_test.dart
-          flutter test test/voice_mixer_test.dart
+          mkdir -p "$RUNNER_TEMP/maker-stars-packages"
+          flutter build apk --debug
+          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/maker-stars-packages/app-universal-debug.apk"
+          flutter build apk --debug --split-per-abi
+          cp build/app/outputs/flutter-apk/app-*-debug.apk "$RUNNER_TEMP/maker-stars-packages/"
+      - name: Verify Android packages
+        working-directory: ${{ runner.temp }}/maker-stars-build
+        run: |
+          set -euo pipefail
+          build_tools="$(find "${ANDROID_HOME:?}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          report="$RUNNER_TEMP/maker-stars-apk-validation.txt"
+          : > "$report"
+          for apk in "$RUNNER_TEMP"/maker-stars-packages/app-*-debug.apk; do
+            echo "== $(basename "$apk") ==" | tee -a "$report"
+            sha256sum "$apk" | tee -a "$report"
+            unzip -t "$apk" | tail -n 1 | tee -a "$report"
+            "$build_tools/aapt" dump badging "$apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|application-label:|native-code:)' | tee -a "$report"
+            "$build_tools/apksigner" verify --verbose --print-certs "$apk" | tee -a "$report"
+            echo | tee -a "$report"
+          done
+      - name: Android 12 installation and launch smoke test
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          image='system-images;android-32;google_apis;x86_64'
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [[ -z "$sdk_root" ]]; then echo "Android SDK root missing" >&2; exit 1; fi
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -type f -path "*/bin/sdkmanager" | sort -V | tail -n 1)"
+          if [[ ! -x "$sdkmanager_bin" ]]; then echo "Android command-line tools missing" >&2; exit 1; fi
+          export PATH="$(dirname "$sdkmanager_bin"):$sdk_root/emulator:$sdk_root/platform-tools:$PATH"
+          # Accept the license prompts only for the packages needed by this test.
+          set +o pipefail
+          yes | sdkmanager --sdk_root="$sdk_root" "emulator" "platform-tools" "$image"
+          sdk_install_status=${PIPESTATUS[1]}
+          set -o pipefail
+          if (( sdk_install_status != 0 )); then exit "$sdk_install_status"; fi
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf "no\n" | avdmanager create avd --force --name maker_stars_api32 --package "$image"
+          if [[ ! -f "$ANDROID_AVD_HOME/maker_stars_api32.ini" ]]; then
+            echo "Android virtual device was not created in the expected location." >&2
+            exit 1
+          fi
+          if [[ -e /dev/kvm ]]; then sudo chmod 666 /dev/kvm; fi
+          emulator -avd maker_stars_api32 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/maker-stars-emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 180 adb wait-for-device
+          timeout 360 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 5; done'
+          adb shell input keyevent 82
+          package=com.makerstars.maker_stars
+          report="$RUNNER_TEMP/maker-stars-install-report.txt"
+          adb shell getprop ro.build.version.sdk | tee "$report"
+          adb shell getprop ro.product.cpu.abilist | tee -a "$report"
+          for apk in "$RUNNER_TEMP/maker-stars-packages/app-universal-debug.apk" "$RUNNER_TEMP/maker-stars-packages/app-x86_64-debug.apk"; do
+            echo "Testing $(basename "$apk")" | tee -a "$report"
+            adb uninstall "$package" >/dev/null 2>&1 || true
+            adb logcat -c
+            adb install "$apk" | tee -a "$report"
+            adb shell am start -W -n "$package/.MainActivity" | tee -a "$report"
+            sleep 8
+            adb shell pidof "$package" | tee -a "$report"
+            adb logcat -d -b crash >> "$report"
+            if grep -q 'FATAL EXCEPTION' "$report"; then exit 1; fi
+          done
+      # Repository is public: intentionally do not upload APKs or recordings.
+      - name: Print installation report
+        if: always()
+        run: |
+          if [[ -f "$RUNNER_TEMP/maker-stars-install-report.txt" ]]; then
+            cat "$RUNNER_TEMP/maker-stars-install-report.txt"
+          fi
