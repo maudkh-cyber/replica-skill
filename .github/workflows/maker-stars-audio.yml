@@ -1,0 +1,34 @@
+name: Maker Stars audio engine checks
+
+on:
+  push:
+    branches:
+      - maker-stars/audio-mix
+    paths:
+      - 'maker-stars/mobile/**'
+      - '.github/workflows/maker-stars-audio.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maker-stars-audio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audio-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.0 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter-sdk"
+          echo "$RUNNER_TEMP/flutter-sdk/bin" >> "$GITHUB_PATH"
+      - name: Analyze and test mixer
+        working-directory: maker-stars/mobile
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze lib/features/studio/voice_mixer.dart test/voice_mixer_test.dart
+          flutter test test/voice_mixer_test.dart
