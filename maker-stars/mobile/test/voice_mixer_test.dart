@@ -1,4 +1,7 @@
 import 'dart:typed_data';
+import 'dart:io';
+import 'package:maker_stars/features/studio/karaoke_mix.dart';
+import 'package:maker_stars/features/studio/voice_draft_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maker_stars/features/studio/voice_mixer.dart';
 
@@ -6,6 +9,46 @@ Pcm16Audio pcm(List<int> values, {int rate = 8000}) =>
     Pcm16Audio(rate, Int16List.fromList(values));
 
 void main() {
+  test('karaoke render and local draft preserve both tracks and legacy drafts', () async {
+    final dir = await Directory.systemTemp.createTemp('maker_stars_mix_test_');
+    try {
+      final backing = File('${dir.path}/backing.wav');
+      final voice = File('${dir.path}/voice.wav');
+      final destination = File('${dir.path}/mix.wav');
+      await backing.writeAsBytes(pcm([1000, 1000], rate: 16000).encodeWav());
+      await voice.writeAsBytes(pcm([2000, -2000], rate: 16000).encodeWav());
+      final original = await voice.readAsBytes();
+      final result = await renderKaraokeMix(backing: backing, voice: voice,
+        destination: destination, backingGain: 0.5, voiceGain: 0.5,
+        echoAmount: 0.5, voiceOffsetMs: 0, isActive: () => true);
+      final mixed = Pcm16Audio.decodeWav(await result.readAsBytes());
+      expect(mixed.samples[0], 1500);
+      expect(mixed.samples[1], -500);
+      expect(mixed.samples[2880], 500);
+      expect(await voice.readAsBytes(), original);
+      final store = VoiceDraftStore(
+        userId: 'a0000000-0000-4000-8000-000000000001',
+        isCurrentUser: () => true, rootProvider: () async => dir);
+      final item = await store.save(result);
+      final legacy = File('${dir.path}/old.m4a');
+      await legacy.writeAsBytes([1, 2, 3]);
+      final old = await store.save(legacy);
+      expect((await store.list()).length, 2);
+      expect((await store.fileFor(item.id)).path, endsWith('.wav'));
+      expect(await (await store.fileFor(item.id)).readAsBytes(), await result.readAsBytes());
+      expect((await store.fileFor(old.id)).path, endsWith('.m4a'));
+      await store.delete(item.id);
+      expect((await store.list()).single.id, old.id);
+      await expectLater(renderKaraokeMix(backing: backing, voice: voice,
+        destination: File('${dir.path}/blocked.wav'), backingGain: 1,
+        voiceGain: 1, echoAmount: 0, voiceOffsetMs: 0,
+        isActive: () => false), throwsStateError);
+      expect(await File('${dir.path}/blocked.wav').exists(), isFalse);
+    } finally {
+      await dir.delete(recursive: true);
+    }
+  });
+
   test('WAV round trip preserves signed samples and sample rate', () {
     final audio = pcm([-32768, -1, 0, 1, 32767]);
     final decoded = Pcm16Audio.decodeWav(audio.encodeWav());

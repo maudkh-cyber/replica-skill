@@ -51,7 +51,7 @@ class VoiceDraftStore {
       _guard();
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.last;
-      if (!name.endsWith('.m4a')) continue;
+      if (!name.endsWith('.m4a') && !name.endsWith('.wav')) continue;
       final id = name.substring(0, name.length - 4);
       final match = _id.firstMatch(id);
       if (match == null) continue;
@@ -95,7 +95,8 @@ class VoiceDraftStore {
       .toRadixString(16).padLeft(2, '0')).join();
     final id = '${now.millisecondsSinceEpoch}-$nonce';
     final temporary = File('${folder.path}/$id.part');
-    final finalFile = File('${folder.path}/$id.m4a');
+    final extension = source.path.toLowerCase().endsWith('.wav') ? 'wav' : 'm4a';
+    final finalFile = File('${folder.path}/$id.$extension');
     try {
       await source.copy(temporary.path);
       _guard();
@@ -113,11 +114,13 @@ class VoiceDraftStore {
   Future<File> fileFor(String id) async {
     if (!_id.hasMatch(id)) throw ArgumentError('Invalid draft identifier');
     final folder = await _folder();
-    final file = File('${folder.path}/$id.m4a');
-    final type = await FileSystemEntity.type(file.path, followLinks: false);
-    _guard();
-    if (type != FileSystemEntityType.file) throw StateError('Draft unavailable');
-    return file;
+    for (final extension in ['m4a', 'wav']) {
+      final file = File('${folder.path}/$id.$extension');
+      final type = await FileSystemEntity.type(file.path, followLinks: false);
+      _guard();
+      if (type == FileSystemEntityType.file) return file;
+    }
+    throw StateError('Draft unavailable');
   }
 
   Future<void> delete(String id) async {

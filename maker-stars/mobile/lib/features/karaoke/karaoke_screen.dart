@@ -9,6 +9,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import '../studio/voice_draft_store.dart';
+import '../studio/karaoke_mix.dart';
 
 // Each line starts on a four-second musical phrase. Negative and end positions are clamped.
 int karaokeLyricIndex(Duration position) => (position.inMilliseconds ~/ 4000).clamp(0, 3).toInt();
@@ -40,6 +41,8 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
   bool _permissionPrompt = false;
   double _backingVolume = 0.65;
   double _voiceVolume = 0.85;
+  double _echo = 0.0;
+  int _offsetMs = 0;
   bool get _active => mounted && !_closed && widget.store.isCurrentUser();
   String? _error;
 
@@ -191,8 +194,9 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
     }
     final dir = _directory;
     if (dir == null) throw StateError('Audio directory unavailable');
-    _voicePath = '${dir.path}/voice.m4a';
-    await recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc),
+    _voicePath = '${dir.path}/voice.wav';
+    await recorder.start(const RecordConfig(encoder: AudioEncoder.wav,
+      sampleRate: 16000, numChannels: 1),
       path: _voicePath!);
     if (!_active) return;
     setState(() => _recording = true);
@@ -222,9 +226,7 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
       throw StateError('Empty recording');
     }
     if (!_active) return;
-    final voice = _voicePlayer ??= AudioPlayer();
-    await voice.setFilePath(path);
-    await voice.setVolume(_voiceVolume);
+    _voicePlayer ??= AudioPlayer();
     if (_active) setState(() => _takeReady = true);
   }
 
@@ -235,22 +237,46 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
       await voice.pause();
       return;
     }
-    if (voice.processingState == ProcessingState.completed) {
-      await voice.seek(Duration.zero);
-    }
-    if (!_active) return;
-    await voice.setVolume(_voiceVolume);
+    final mixed = await _renderMix();
+    if (!_active || mixed == null) return;
+    await voice.setFilePath(mixed.path);
+    await voice.setVolume(1.0);
     if (!_active) return;
     unawaited(voice.play().catchError((Object error) {
       if (_active) setState(() => _error = 'Réécoute impossible.');
     }));
   }
 
-  Future<void> _saveTake() async {
+  Future<File?> _renderMix() async {
+    final dir = _directory;
     final path = _voicePath;
-    if (!_takeReady || _saved || path == null) return;
+    if (!_active || dir == null || path == null) return null;
+    // Stop playback before replacing the rendered file. Raw take stays intact.
+    await _voicePlayer?.stop();
+    if (!_active) return null;
     try {
-      await widget.store.save(File(path));
+      final result = await renderKaraokeMix(
+        backing: File('${dir.path}/accompagnement.wav'),
+        voice: File(path),
+        destination: File('${dir.path}/mix.wav'),
+        backingGain: _backingVolume, voiceGain: _voiceVolume,
+        echoAmount: _echo, voiceOffsetMs: _offsetMs,
+        isActive: () => _active,
+      );
+      return _active ? result : null;
+    } catch (_) {
+      if (_active) setState(() => _error =
+        'Mixage impossible : format WAV mono 16 kHz attendu. Essaie une nouvelle prise.');
+      return null;
+    }
+  }
+
+  Future<void> _saveTake() async {
+    if (!_takeReady || _saved || !_active) return;
+    try {
+      final mixed = await _renderMix();
+      if (!_active || mixed == null) return;
+      await widget.store.save(mixed);
       if (_active) setState(() => _saved = true);
     } catch (_) {
       if (_active) setState(() => _error = 'Sauvegarde impossible. Vérifie l’espace libre.');
@@ -328,8 +354,8 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
       Text('Une étoile', style: Theme.of(context).textTheme.headlineSmall),
       const Text('Chanson originale de démonstration · 16 secondes'),
       const SizedBox(height: 12),
-      const Text('Utilise des écouteurs : la prise sauvegardée contient ta voix, '
-        'pas un mixage numérique avec l’accompagnement.'),
+      const Text('Utilise des écouteurs. Après la prise, règle la voix, la musique, '
+        'l’écho et la synchronisation, puis écoute et sauvegarde le mixage local.'),
       const SizedBox(height: 16),
       if (_error != null) Text(_error!),
       if (_closed)
@@ -407,16 +433,33 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
               final playing = (snapshot.data?.playing ?? false) &&
                 snapshot.data?.processingState != ProcessingState.completed;
               return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Volume de réécoute de la voix : ${(_voiceVolume * 100).round()} %'),
+                Text('Volume voix : ${(_voiceVolume * 100).round()} %'),
                 Slider(
                   value: _voiceVolume,
                   divisions: 20,
                   label: '${(_voiceVolume * 100).round()} %',
-                  onChanged: _busy || playing ? null : (value) {
+                  onChanged: _busy || playing || _saved ? null : (value) {
                     setState(() => _voiceVolume = value);
                   },
                 ),
-                const Text('Ce réglage de lecture ne modifie pas le fichier enregistré.'),
+                Text('Volume musique : ${(_backingVolume * 100).round()} %'),
+                Slider(value: _backingVolume, divisions: 20,
+                  onChanged: _busy || playing || _saved ? null : (value) {
+                    setState(() => _backingVolume = value);
+                  }),
+                Text('Écho vocal : ${(_echo * 100).round()} %'),
+                Slider(value: _echo, divisions: 20,
+                  onChanged: _busy || playing || _saved ? null : (value) {
+                    setState(() => _echo = value);
+                  }),
+                Text('Décalage voix : $_offsetMs ms'),
+                Slider(value: _offsetMs.toDouble(), min: -500, max: 500,
+                  divisions: 40,
+                  onChanged: _busy || playing || _saved ? null : (value) {
+                    setState(() => _offsetMs = value.round());
+                  }),
+                const Text('Valeur négative : avance la voix. Positive : retarde la voix. '
+                  'Le mixage est recalculé avec ces réglages à chaque écoute ou sauvegarde.'),
               ]);
             },
           ),
@@ -428,14 +471,14 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
               return OutlinedButton.icon(
                 onPressed: _busy ? null : () => _run(_listenVoice),
                 icon: Icon(playing ? Icons.pause : Icons.play_arrow),
-                label: Text(playing ? 'Pause lecture' : 'Réécouter ma voix'),
+                label: Text(playing ? 'Pause lecture' : 'Réécouter le mixage'),
               );
             },
           ),
           FilledButton.icon(
             onPressed: _busy || _saved ? null : () => _run(_saveTake),
             icon: const Icon(Icons.save_outlined),
-            label: Text(_saved ? 'Brouillon sauvegardé' : 'Sauvegarder dans mes créations'),
+            label: Text(_saved ? 'Brouillon sauvegardé' : 'Sauvegarder le mixage dans mes créations'),
           ),
           TextButton(onPressed: _busy ? null : () => _run(_newTake),
             child: Text(_saved ? 'Nouvelle prise' : 'Effacer la prise et recommencer')),
