@@ -32,6 +32,9 @@ void main() {
     await tester.pump();
     expect(find.text('Une étoile'), findsOneWidget);
     expect(find.text('Une étoile au creux de ma voix'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Volume musique : 65 %'), 120);
+    expect(find.text('Volume musique : 65 %'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
   });
 
   testWidgets('solidarity has a distinct navigable screen', (tester) async {
