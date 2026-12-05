@@ -162,7 +162,7 @@ class _PreviewHomeState extends State<PreviewHome> {
   Widget build(BuildContext context) {
     if (_screen == 1) return StudioScreen(store: _store, onBack: _home);
     if (_screen == 2) return VoiceDraftsScreen(store: _store, onBack: _home);
-    if (_screen == 3) return KaraokeScreen(onBack: _home);
+    if (_screen == 3) return KaraokeScreen(onBack: _home, store: _store);
     return Scaffold(
       appBar: AppBar(
         leading: _screen != 0 ? BackButton(onPressed: _home) : null,
