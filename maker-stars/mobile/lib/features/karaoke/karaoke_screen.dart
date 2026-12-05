@@ -7,20 +7,38 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
+import '../studio/voice_draft_store.dart';
 
-/// A small, original practice song generated locally. No network is required.
+// Each line starts on a four-second musical phrase. Negative and end positions are clamped.
+int karaokeLyricIndex(Duration position) => (position.inMilliseconds ~/ 4000).clamp(0, 3).toInt();
+
+/// A short original practice song generated locally. No network is required.
 class KaraokeScreen extends StatefulWidget {
-  const KaraokeScreen({super.key, required this.onBack});
+  const KaraokeScreen({super.key, required this.onBack, required this.store});
   final VoidCallback onBack;
+  final VoiceDraftStore store;
 
   @override
   State<KaraokeScreen> createState() => _KaraokeScreenState();
 }
 
-class _KaraokeScreenState extends State<KaraokeScreen> {
+class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserver {
   final AudioPlayer _player = AudioPlayer();
   Directory? _directory;
+  AudioRecorder? _recorder;
+  AudioPlayer? _voicePlayer;
+  String? _voicePath;
+  Timer? _recordingLimit;
+  Future<void> _pending = Future<void>.value();
   bool _ready = false;
+  bool _recording = false;
+  bool _takeReady = false;
+  bool _saved = false;
+  bool _busy = false;
+  bool _closed = false;
+  bool _permissionPrompt = false;
+  bool get _active => mounted && !_closed && widget.store.isCurrentUser();
   String? _error;
 
   static const _lyrics = [
@@ -33,7 +51,8 @@ class _KaraokeScreenState extends State<KaraokeScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_prepare());
+    WidgetsBinding.instance.addObserver(this);
+    _pending = _prepare();
   }
 
   Future<void> _prepare() async {
@@ -41,10 +60,7 @@ class _KaraokeScreenState extends State<KaraokeScreen> {
       final root = await getTemporaryDirectory();
       final directory = await root.createTemp('maker_stars_karaoke_');
       _directory = directory;
-      if (!mounted) {
-        await directory.delete(recursive: true);
-        return;
-      }
+      if (!_active) return;
       const sampleRate = 16000;
       const seconds = 16;
       const sampleCount = sampleRate * seconds;
@@ -80,78 +96,304 @@ class _KaraokeScreenState extends State<KaraokeScreen> {
       }
       final file = File('${directory.path}/accompagnement.wav');
       await file.writeAsBytes(wave.buffer.asUint8List());
-      if (!mounted) return;
+      if (!_active) return;
       await _player.setFilePath(file.path);
-      if (mounted) setState(() => _ready = true);
+      if (_active) setState(() => _ready = true);
     } catch (_) {
-      if (mounted) setState(() => _error = 'Impossible de préparer la musique.');
+      if (_active) setState(() => _error = 'Impossible de préparer la musique.');
     }
+  }
+
+  void _run(Future<void> Function() action) {
+    if (!_active || _busy || !_ready) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _pending = _execute(action);
+  }
+
+  Future<void> _execute(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {
+      if (_active) {
+        _error = 'Opération audio interrompue. Retourne à l’accueil puis réessaie.';
+        _close();
+        setState(() {});
+      }
+    } finally {
+      if (_active) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _listen() async {
+    if (_recording || _takeReady) return;
+    if (_player.playing && _player.processingState != ProcessingState.completed) {
+      await _player.pause();
+      return;
+    }
+    if (_player.processingState == ProcessingState.completed) {
+      await _player.seek(Duration.zero);
+    }
+    if (!_active) return;
+    _playBacking();
+  }
+
+  void _playBacking() {
+    unawaited(_player.play().then<void>((_) {
+      if (_active && _recording &&
+          _player.processingState == ProcessingState.completed) {
+        if (_busy) {
+          _close();
+          setState(() {});
+        } else {
+          _run(_finishTake);
+        }
+      }
+    }).catchError((Object error) {
+      if (_active) {
+        _error = 'Lecture de l’accompagnement impossible.';
+        _close();
+        setState(() {});
+      }
+    }));
+  }
+
+  Future<void> _startTake() async {
+    if (_recording || _takeReady || _saved) return;
+    await _player.pause();
+    await _player.seek(Duration.zero);
+    if (!_active) return;
+    final recorder = _recorder ??= AudioRecorder();
+    _permissionPrompt = true;
+    bool allowed;
+    try {
+      allowed = await recorder.hasPermission();
+    } finally {
+      _permissionPrompt = false;
+    }
+    if (!_active) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      _close();
+      if (mounted) setState(() {});
+      return;
+    }
+    if (!allowed) {
+      setState(() => _error = 'Autorise le microphone pour enregistrer ta voix.');
+      return;
+    }
+    final dir = _directory;
+    if (dir == null) throw StateError('Audio directory unavailable');
+    _voicePath = '${dir.path}/voice.m4a';
+    await recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc),
+      path: _voicePath!);
+    if (!_active) return;
+    setState(() => _recording = true);
+    // Safety cap even if playback stalls or a completion event is missed.
+    _recordingLimit = Timer(const Duration(seconds: 25), () {
+      if (!_active || !_recording) return;
+      if (_busy) {
+        _close();
+        setState(() {});
+      } else {
+        _run(_finishTake);
+      }
+    });
+    _playBacking();
+  }
+
+  Future<void> _finishTake() async {
+    if (!_recording) return;
+    setState(() => _recording = false);
+    _recordingLimit?.cancel();
+    await _player.stop();
+    final result = await _recorder!.stop();
+    if (!_active) return;
+    final path = _voicePath;
+    if (path == null || result != path || !await File(path).exists() ||
+        await File(path).length() == 0) {
+      throw StateError('Empty recording');
+    }
+    if (!_active) return;
+    final voice = _voicePlayer ??= AudioPlayer();
+    await voice.setFilePath(path);
+    if (_active) setState(() => _takeReady = true);
+  }
+
+  Future<void> _listenVoice() async {
+    final voice = _voicePlayer;
+    if (!_takeReady || voice == null) return;
+    if (voice.playing && voice.processingState != ProcessingState.completed) {
+      await voice.pause();
+      return;
+    }
+    if (voice.processingState == ProcessingState.completed) {
+      await voice.seek(Duration.zero);
+    }
+    if (!_active) return;
+    unawaited(voice.play().catchError((Object error) {
+      if (_active) setState(() => _error = 'Réécoute impossible.');
+    }));
+  }
+
+  Future<void> _saveTake() async {
+    final path = _voicePath;
+    if (!_takeReady || _saved || path == null) return;
+    try {
+      await widget.store.save(File(path));
+      if (_active) setState(() => _saved = true);
+    } catch (_) {
+      if (_active) setState(() => _error = 'Sauvegarde impossible. Vérifie l’espace libre.');
+    }
+  }
+
+  Future<void> _newTake() async {
+    await _voicePlayer?.stop();
+    final path = _voicePath;
+    if (path != null && await File(path).exists()) {
+      await File(path).delete();
+    }
+    if (!_active) return;
+    await _player.seek(Duration.zero);
+    if (_active) setState(() {
+      _takeReady = false;
+      _saved = false;
+      _voicePath = null;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_permissionPrompt) return;
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _close();
+      if (mounted) setState(() {});
+    }
+  }
+
+  void _close() {
+    if (_closed) return;
+    _closed = true;
+    _recordingLimit?.cancel();
+    unawaited(_cleanup());
+  }
+
+  Future<void> _cleanup() async {
+    await _pending;
+    try {
+      await _recorder?.cancel();
+    } catch (_) {}
+    try {
+      await _recorder?.dispose();
+    } catch (_) {}
+    try {
+      await _player.dispose();
+    } catch (_) {}
+    try {
+      await _voicePlayer?.dispose();
+    } catch (_) {}
+    try {
+      final dir = _directory;
+      if (dir != null && await dir.exists()) await dir.delete(recursive: true);
+    } catch (_) {}
   }
 
   @override
   void dispose() {
-    final directory = _directory;
-    unawaited(_player.dispose().whenComplete(() async {
-      if (directory != null && await directory.exists()) {
-        await directory.delete(recursive: true);
-      }
-    }));
+    WidgetsBinding.instance.removeObserver(this);
+    _close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: widget.onBack), title: const Text('Karaoké')),
-        body: SafeArea(child: ListView(padding: const EdgeInsets.all(24), children: [
-          Text('Une étoile', style: Theme.of(context).textTheme.headlineSmall),
-          const Text('Chanson originale de démonstration · 16 secondes'),
-          const SizedBox(height: 24),
-          if (_error != null) Text(_error!),
-          if (!_ready && _error == null) const LinearProgressIndicator(),
-          StreamBuilder<Duration>(
-            stream: _player.positionStream,
-            builder: (context, snapshot) {
-              final seconds = (snapshot.data ?? Duration.zero).inSeconds;
-              final current = (seconds ~/ 4).clamp(0, _lyrics.length - 1);
-              return Column(children: [
-                for (var i = 0; i < _lyrics.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(_lyrics[i], textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 20, fontWeight: i == current ? FontWeight.bold : FontWeight.normal,
-                        color: i == current ? Theme.of(context).colorScheme.primary : null)),
-                  ),
-              ]);
-            },
-          ),
-          const SizedBox(height: 24),
+    appBar: AppBar(leading: BackButton(onPressed: widget.onBack),
+      title: const Text('Karaoké')),
+    body: SafeArea(child: ListView(padding: const EdgeInsets.all(24), children: [
+      Text('Une étoile', style: Theme.of(context).textTheme.headlineSmall),
+      const Text('Chanson originale de démonstration · 16 secondes'),
+      const SizedBox(height: 12),
+      const Text('Utilise des écouteurs : la prise sauvegardée contient ta voix, '
+        'pas un mixage numérique avec l’accompagnement.'),
+      const SizedBox(height: 16),
+      if (_error != null) Text(_error!),
+      if (_closed)
+        const Text('Session terminée. Retourne à l’accueil pour recommencer.')
+      else ...[
+        if ((!_ready || _busy) && _error == null) const LinearProgressIndicator(),
+        StreamBuilder<Duration>(
+          stream: _player.positionStream,
+          builder: (context, snapshot) {
+            final position = snapshot.data ?? Duration.zero;
+            final current = karaokeLyricIndex(position);
+            return Column(children: [
+              for (var i = 0; i < _lyrics.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(_lyrics[i], textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 20,
+                      fontWeight: i == current ? FontWeight.bold : FontWeight.normal,
+                      color: i == current ? Theme.of(context).colorScheme.primary : null)),
+                ),
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                value: (position.inMilliseconds / 16000).clamp(0.0, 1.0).toDouble()),
+            ]);
+          },
+        ),
+        const SizedBox(height: 24),
+        if (!_recording && !_takeReady) ...[
           StreamBuilder<PlayerState>(
             stream: _player.playerStateStream,
             builder: (context, snapshot) {
-              final playing = snapshot.data?.playing ?? false;
-              return FilledButton.icon(
-                onPressed: !_ready ? null : () async {
-                  try {
-                    if (playing) {
-                      await _player.pause();
-                    } else {
-                      if (_player.processingState == ProcessingState.completed) await _player.seek(Duration.zero);
-                      unawaited(_player.play().catchError((Object error) {
-                        if (mounted) setState(() => _error = 'Lecture impossible.');
-                      }));
-                    }
-                  } catch (_) {
-                    if (mounted) setState(() => _error = 'Lecture impossible.');
-                  }
-                },
+              final playing = (snapshot.data?.playing ?? false) &&
+                snapshot.data?.processingState != ProcessingState.completed;
+              return OutlinedButton.icon(
+                onPressed: !_ready || _busy ? null : () => _run(_listen),
                 icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                 label: Text(playing ? 'Pause' : 'Écouter et chanter'),
               );
             },
           ),
-          const SizedBox(height: 16),
-          const Text('Chante avec la musique. L’enregistrement pendant l’accompagnement n’est pas encore disponible.'),
-        ])),
-      );
+          FilledButton.icon(
+            onPressed: !_ready || _busy ? null : () => _run(_startTake),
+            icon: const Icon(Icons.mic),
+            label: const Text('Enregistrer avec l’accompagnement'),
+          ),
+        ],
+        if (_recording) ...[
+          const Text('Enregistrement vocal en cours', textAlign: TextAlign.center),
+          FilledButton.icon(onPressed: _busy ? null : () => _run(_finishTake),
+            icon: const Icon(Icons.stop), label: const Text('Terminer la prise')),
+        ],
+        if (_takeReady && _voicePlayer != null) ...[
+          StreamBuilder<PlayerState>(
+            stream: _voicePlayer!.playerStateStream,
+            builder: (context, snapshot) {
+              final playing = (snapshot.data?.playing ?? false) &&
+                snapshot.data?.processingState != ProcessingState.completed;
+              return OutlinedButton.icon(
+                onPressed: _busy ? null : () => _run(_listenVoice),
+                icon: Icon(playing ? Icons.pause : Icons.play_arrow),
+                label: Text(playing ? 'Pause lecture' : 'Réécouter ma voix'),
+              );
+            },
+          ),
+          FilledButton.icon(
+            onPressed: _busy || _saved ? null : () => _run(_saveTake),
+            icon: const Icon(Icons.save_outlined),
+            label: Text(_saved ? 'Brouillon sauvegardé' : 'Sauvegarder dans mes créations'),
+          ),
+          TextButton(onPressed: _busy ? null : () => _run(_newTake),
+            child: Text(_saved ? 'Nouvelle prise' : 'Effacer la prise et recommencer')),
+        ],
+        const SizedBox(height: 12),
+        const Text('Aucun envoi en ligne. Termine la prise avant de quitter cet écran.'),
+      ],
+    ])),
+  );
 }
-
