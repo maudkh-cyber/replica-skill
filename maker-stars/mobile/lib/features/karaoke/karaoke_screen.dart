@@ -284,6 +284,26 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
   }
 
   Future<void> _newTake() async {
+    if (!_saved) {
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Effacer cette prise ?'),
+          content: const Text('Ta prise n’a pas encore été sauvegardée.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Garder ma prise'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Effacer'),
+            ),
+          ],
+        ),
+      );
+      if (discard != true || !_active) return;
+    }
     await _voicePlayer?.stop();
     final path = _voicePath;
     if (path != null && await File(path).exists()) {
