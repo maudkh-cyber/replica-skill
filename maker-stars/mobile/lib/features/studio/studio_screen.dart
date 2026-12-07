@@ -36,6 +36,8 @@ class _StudioScreenState extends State<StudioScreen>
   bool _closed = false;
   bool _saved = false;
   bool _requestingPermission = false;
+  bool _permissionConfirmed = false;
+  bool _awaitingForeground = false;
   String? _error;
 
   @override
@@ -46,8 +48,17 @@ class _StudioScreenState extends State<StudioScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // The permission prompt can temporarily make the app inactive.
-    if (_requestingPermission) return;
+    if (state == AppLifecycleState.resumed) {
+      _awaitingForeground = false;
+      if (mounted && !_closed) setState(() {});
+      return;
+    }
+    // A permission-only operation has no active recording. The native
+    // permission result may arrive before Android resumes Flutter.
+    if (state != AppLifecycleState.detached &&
+        (_requestingPermission || _awaitingForeground)) {
+      return;
+    }
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
@@ -81,7 +92,11 @@ class _StudioScreenState extends State<StudioScreen>
   }
 
   Future<void> _start() async {
-    if (_state != _TakeState.idle) return;
+    if (_state != _TakeState.idle ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final previouslyConfirmed = _permissionConfirmed;
     _requestingPermission = true;
     bool allowed;
     try {
@@ -90,19 +105,24 @@ class _StudioScreenState extends State<StudioScreen>
       _requestingPermission = false;
     }
     if (_closed || !widget.store.isCurrentUser()) return;
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      _close();
-      if (mounted) setState(() {});
-      return;
-    }
+    _awaitingForeground = WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
+    _permissionConfirmed = allowed;
     if (!allowed) {
       setState(() => _error = 'Autorise le microphone dans les réglages pour enregistrer.');
+      return;
+    }
+    // Never start recording automatically after a permission dialog.
+    if (!previouslyConfirmed || _awaitingForeground) {
+      setState(() => _error = 'Microphone autorisé. Appuie sur Enregistrer ma voix pour commencer.');
       return;
     }
     final root = await getTemporaryDirectory();
     _directory = await root.createTemp('maker_stars_take_');
     _path = '${_directory!.path}/voice.m4a';
-    if (_closed || !widget.store.isCurrentUser()) return;
+    if (_closed || !widget.store.isCurrentUser() ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     await _recorder.start(
       const RecordConfig(encoder: AudioEncoder.aacLc),
       path: _path!,
@@ -267,9 +287,9 @@ class _StudioScreenState extends State<StudioScreen>
             if (_error != null && !_closed) Text(_error!),
             if (_state == _TakeState.idle && !_closed)
               FilledButton.icon(
-                onPressed: active ? () => _run(_start) : null,
+                onPressed: active && !_awaitingForeground ? () => _run(_start) : null,
                 icon: const Icon(Icons.fiber_manual_record),
-                label: const Text('Enregistrer ma voix'),
+                label: Text(_permissionConfirmed ? 'Enregistrer ma voix' : 'Autoriser le microphone'),
               ),
             if ((recording || paused) && !_closed) ...[
               Text(recording ? 'Enregistrement en cours' : 'En pause',
