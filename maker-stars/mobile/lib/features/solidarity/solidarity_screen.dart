@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../maker_stars_theme.dart';
+import 'solidarity_review_screen.dart';
 
 class SolidarityScreen extends StatefulWidget {
   const SolidarityScreen({super.key, required this.client, required this.onBack});
@@ -27,6 +28,7 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
   Set<String> _savedPreferences = {};
   List<Map<String, dynamic>> _recommendations = [];
   bool _loaded = false;
+  bool _reviewer = false;
   bool _busy = false;
   String? _error;
   bool get _active => mounted && _user != null &&
@@ -58,6 +60,7 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
           _savedPreferences = {};
           _recommendations = [];
           _loaded = false;
+          _reviewer = false;
         });
       }
     } finally {
@@ -85,9 +88,12 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
       throw StateError('Unknown activity preference');
     }
     final recommendations = await _read('maker_stars_solidarity_recommendations');
+    if (!_active) return;
+    final reviewer = await widget.client.rpc('maker_stars_solidarity_is_reviewer');
     if (_active) {
       setState(() {
         _loaded = true;
+        _reviewer = reviewer == true;
         _savedPreferences = preferences;
         _selected = {...preferences};
         _recommendations = recommendations;
@@ -154,6 +160,15 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
           OutlinedButton.icon(
             onPressed: _busy ? null : () => _run(_reload),
             icon: const Icon(Icons.refresh), label: const Text('Actualiser')),
+          if (_reviewer)
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => SolidarityReviewScreen(client: widget.client)));
+                if (_active) await _run(_reload);
+              },
+              icon: const Icon(Icons.verified_user_outlined),
+              label: const Text('Supervision solidaire — responsables')),
           if (_loaded) ...[
             Card(child: Padding(
               padding: const EdgeInsets.all(16),
