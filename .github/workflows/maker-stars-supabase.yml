@@ -1,0 +1,74 @@
+name: Maker Stars local Supabase integration
+
+on:
+  push:
+    branches:
+      - maker-stars/solidarity-mvp
+    paths:
+      - 'replica/schema.sql'
+      - 'maker-stars/supabase/**'
+      - '.github/workflows/maker-stars-supabase.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maker-stars-supabase-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  local-auth-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.45.5
+      - name: Prepare disposable Supabase project
+        run: |
+          set -euo pipefail
+          local_project="$RUNNER_TEMP/maker-stars-local"
+          mkdir -p "$local_project"
+          cd "$local_project"
+          supabase init
+          mkdir -p supabase/migrations supabase/templates
+          cp "$GITHUB_WORKSPACE/replica/schema.sql" supabase/migrations/202612010000_baseline.sql
+          cp "$GITHUB_WORKSPACE"/maker-stars/supabase/migrations/*.sql supabase/migrations/
+          cat > supabase/templates/otp.html <<'HTML'
+          <p>MAKER-STARS-OTP: {{ .Token }}</p>
+          HTML
+          cat >> supabase/config.toml <<'TOML'
+
+          [auth.email.template.confirmation]
+          subject = "Maker Stars local test"
+          content_path = "./supabase/templates/otp.html"
+
+          [auth.email.template.magic_link]
+          subject = "Maker Stars local test"
+          content_path = "./supabase/templates/otp.html"
+          TOML
+      - name: Start real local Supabase services
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/maker-stars-local"
+          supabase start > "$RUNNER_TEMP/maker-stars-start.log" 2>&1 || {
+            echo "Local Supabase startup failed; credentials are not printed."
+            exit 1
+          }
+          supabase status -o json > "$RUNNER_TEMP/maker-stars-local-status.json"
+          chmod 600 "$RUNNER_TEMP/maker-stars-local-status.json"
+      - name: Test real OTP and authenticated API calls
+        run: |
+          set -euo pipefail
+          python3 maker-stars/supabase/tests/local_api_integration.py "$RUNNER_TEMP/maker-stars-local-status.json"
+      - name: Tear down disposable stack
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -d "$RUNNER_TEMP/maker-stars-local/supabase" ]; then
+            cd "$RUNNER_TEMP/maker-stars-local"
+            supabase stop --no-backup >/dev/null 2>&1 || true
+          fi
+          rm -f "$RUNNER_TEMP/maker-stars-local-status.json" "$RUNNER_TEMP/maker-stars-start.log"
