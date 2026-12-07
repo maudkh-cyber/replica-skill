@@ -17,6 +17,16 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
   List<Map<String, dynamic>> _partners = [];
   List<Map<String, dynamic>> _workshops = [];
   List<Map<String, dynamic>> _registrations = [];
+  static const _activityLabels = <String, String>{
+    'chant': 'Chant',
+    'creation_musicale': 'Création musicale',
+    'partage': 'Partage et rencontres',
+    'webinaire': 'Webinaires',
+  };
+  Set<String> _selected = {};
+  Set<String> _savedPreferences = {};
+  List<Map<String, dynamic>> _recommendations = [];
+  bool _loaded = false;
   bool _busy = false;
   String? _error;
   bool get _active => mounted && _user != null &&
@@ -44,6 +54,10 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
           _partners = [];
           _workshops = [];
           _registrations = [];
+          _selected = {};
+          _savedPreferences = {};
+          _recommendations = [];
+          _loaded = false;
         });
       }
     } finally {
@@ -63,8 +77,20 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
     final partners = await _read('maker_stars_solidarity_partners');
     final workshops = await _read('maker_stars_solidarity_workshops');
     final registrations = await _read('maker_stars_solidarity_my_registrations');
+    if (!_active) return;
+    final rawPreferences = await widget.client.rpc('maker_stars_solidarity_get_preferences');
+    if (!_active) return;
+    final preferences = (rawPreferences as List).cast<String>().toSet();
+    if (preferences.any((value) => !_activityLabels.containsKey(value))) {
+      throw StateError('Unknown activity preference');
+    }
+    final recommendations = await _read('maker_stars_solidarity_recommendations');
     if (_active) {
       setState(() {
+        _loaded = true;
+        _savedPreferences = preferences;
+        _selected = {...preferences};
+        _recommendations = recommendations;
         _partners = partners;
         _workshops = workshops;
         _registrations = registrations;
@@ -80,6 +106,21 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
     if (result != join) throw StateError('Unexpected registration state');
     await _reload();
   }
+
+  Future<void> _savePreferences(Set<String> choices) async {
+    if (!_active) return;
+    final result = await widget.client.rpc('maker_stars_solidarity_set_preferences',
+      params: {'p_categories': choices.toList(growable: false)});
+    if (!_active) return;
+    final saved = (result as List).cast<String>().toSet();
+    if (saved.length != choices.length || !saved.containsAll(choices)) {
+      throw StateError('Unexpected preferences');
+    }
+    await _reload();
+  }
+
+  bool get _changed => _selected.length != _savedPreferences.length ||
+      !_selected.containsAll(_savedPreferences);
 
   String _date(dynamic value) {
     final date = DateTime.tryParse(value?.toString() ?? '')?.toLocal();
@@ -113,6 +154,62 @@ class _SolidarityScreenState extends State<SolidarityScreen> {
           OutlinedButton.icon(
             onPressed: _busy ? null : () => _run(_reload),
             icon: const Icon(Icons.refresh), label: const Text('Actualiser')),
+          if (_loaded) ...[
+            Card(child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Mes envies solidaires', style: Theme.of(context).textTheme.titleLarge),
+                const Text('Choisis les activités que tu souhaites découvrir. '
+                  'Les suggestions reposent uniquement sur ces choix. '
+                  'Rien n’est enregistré avant ton accord.'),
+                const SizedBox(height: 8),
+                for (final entry in _activityLabels.entries)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(entry.value),
+                    value: _selected.contains(entry.key),
+                    onChanged: _busy ? null : (checked) {
+                      setState(() {
+                        if (checked == true) {
+                          _selected.add(entry.key);
+                        } else {
+                          _selected.remove(entry.key);
+                        }
+                      });
+                    },
+                  ),
+                FilledButton(
+                  onPressed: _busy || !_changed || _selected.isEmpty ? null
+                    : () => _run(() => _savePreferences({..._selected})),
+                  child: Text(_savedPreferences.isEmpty
+                    ? 'Activer mes suggestions' : 'Enregistrer mes choix'),
+                ),
+                if (_savedPreferences.isNotEmpty)
+                  TextButton(
+                    onPressed: _busy ? null : () => _run(() => _savePreferences(<String>{})),
+                    child: const Text('Désactiver les suggestions et effacer mes préférences')),
+                const Text('Aucun profilage médical, aucun mail ou SMS activé par ce choix.'),
+              ]),
+            )),
+            if (_savedPreferences.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('Suggestions pour toi', style: Theme.of(context).textTheme.titleLarge),
+              if (_recommendations.isEmpty)
+                const Text('Aucune activité correspondant à tes choix pour le moment.'),
+              for (final item in _recommendations)
+                Card(child: ListTile(
+                  leading: const Icon(Icons.auto_awesome, color: MakerStarsTheme.gold),
+                  title: Text(item['title'] as String),
+                  subtitle: Text('${item['partner_name']} · ${_date(item['starts_at'])}\n'
+                    'Correspond à une activité que tu as choisie.'),
+                  trailing: TextButton(
+                    onPressed: _busy || _changed ? null : () => _run(
+                      () => _change(item['workshop_id'] as String, true)),
+                    child: const Text('M’inscrire')),
+                )),
+            ],
+          ],
+          const SizedBox(height: 16),
           Text('Associations partenaires', style: Theme.of(context).textTheme.titleLarge),
           if (!_busy && _error == null && _partners.isEmpty)
             const Text('Aucun partenaire vérifié publié pour le moment.'),
