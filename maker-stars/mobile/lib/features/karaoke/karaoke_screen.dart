@@ -265,8 +265,10 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
       );
       return _active ? result : null;
     } catch (_) {
-      if (_active) setState(() => _error =
-        'Mixage impossible : format WAV mono 16 kHz attendu. Essaie une nouvelle prise.');
+      if (_active) {
+        setState(() => _error =
+          'Mixage impossible : format WAV mono 16 kHz attendu. Essaie une nouvelle prise.');
+      }
       return null;
     }
   }
