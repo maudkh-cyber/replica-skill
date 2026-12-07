@@ -38,6 +38,8 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
   bool _busy = false;
   bool _closed = false;
   bool _permissionPrompt = false;
+  bool _permissionConfirmed = false;
+  bool _awaitingForeground = false;
   double _backingVolume = 0.65;
   double _voiceVolume = 0.85;
   bool get _active => mounted && !_closed && widget.store.isCurrentUser();
@@ -166,11 +168,15 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
   }
 
   Future<void> _startTake() async {
-    if (_recording || _takeReady || _saved) return;
+    if (_recording || _takeReady || _saved ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     await _player.pause();
     await _player.seek(Duration.zero);
     await _player.setVolume(_backingVolume);
-    if (!_active) return;
+    if (!_active || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    final previouslyConfirmed = _permissionConfirmed;
     final recorder = _recorder ??= AudioRecorder();
     _permissionPrompt = true;
     bool allowed;
@@ -180,13 +186,14 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
       _permissionPrompt = false;
     }
     if (!_active) return;
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
-      _close();
-      if (mounted) setState(() {});
-      return;
-    }
+    _awaitingForeground = WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed;
+    _permissionConfirmed = allowed;
     if (!allowed) {
       setState(() => _error = 'Autorise le microphone pour enregistrer ta voix.');
+      return;
+    }
+    if (!previouslyConfirmed || _awaitingForeground) {
+      setState(() => _error = 'Microphone autorisé. Appuie sur Enregistrer avec l’accompagnement.');
       return;
     }
     final dir = _directory;
@@ -276,7 +283,15 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_permissionPrompt) return;
+    if (state == AppLifecycleState.resumed) {
+      _awaitingForeground = false;
+      if (_active) setState(() {});
+      return;
+    }
+    if (state != AppLifecycleState.detached &&
+        (_permissionPrompt || _awaitingForeground)) {
+      return;
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
@@ -383,16 +398,16 @@ class _KaraokeScreenState extends State<KaraokeScreen> with WidgetsBindingObserv
               final playing = (snapshot.data?.playing ?? false) &&
                 snapshot.data?.processingState != ProcessingState.completed;
               return OutlinedButton.icon(
-                onPressed: !_ready || _busy ? null : () => _run(_listen),
+                onPressed: !_ready || _busy || _awaitingForeground ? null : () => _run(_listen),
                 icon: Icon(playing ? Icons.pause : Icons.play_arrow),
                 label: Text(playing ? 'Pause' : 'Écouter et chanter'),
               );
             },
           ),
           FilledButton.icon(
-            onPressed: !_ready || _busy ? null : () => _run(_startTake),
+            onPressed: !_ready || _busy || _awaitingForeground ? null : () => _run(_startTake),
             icon: const Icon(Icons.mic),
-            label: const Text('Enregistrer avec l’accompagnement'),
+            label: Text(_permissionConfirmed ? 'Enregistrer avec l’accompagnement' : 'Autoriser le microphone'),
           ),
         ],
         if (_recording) ...[
