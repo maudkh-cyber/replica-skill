@@ -12,6 +12,7 @@ import 'features/catalog/catalog_screen.dart';
 import 'features/studio/studio_screen.dart';
 import 'features/studio/voice_draft_store.dart';
 import 'features/studio/voice_drafts_screen.dart';
+import 'features/solidarity/solidarity_screen.dart';
 
 class MakerStarsApp extends StatelessWidget {
   const MakerStarsApp({super.key, required this.client});
@@ -56,6 +57,7 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool _showCatalog = false;
   bool _showStudio = false;
   bool _showDrafts = false;
+  bool _showSolidarity = false;
   late final VoiceDraftStore _draftStore;
 
   @override
@@ -70,6 +72,11 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
 
   @override
   Widget build(BuildContext context) {
+    if (_showSolidarity) {
+      return SolidarityScreen(client: widget.client, onBack: () {
+        setState(() => _showSolidarity = false);
+      });
+    }
     if (_showDrafts) {
       return VoiceDraftsScreen(store: _draftStore, onBack: () {
         setState(() => _showDrafts = false);
@@ -139,10 +146,12 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
             label: const Text('Mes créations vocales'),
           ),
           const SizedBox(height: 24),
-          const Card(child: ListTile(
-            leading: Icon(Icons.favorite_outline),
-            title: Text('Maker Stars Solidaire'),
-            subtitle: Text('Espace en cours de développement.'),
+          Card(child: ListTile(
+            leading: const Icon(Icons.favorite_outline, color: MakerStarsTheme.gold),
+            title: const Text('Maker Stars Solidaire'),
+            subtitle: const Text('Associations, ateliers et entraide.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => setState(() => _showSolidarity = true),
           )),
           Card(child: ListTile(
             leading: const Icon(Icons.mic_none),
