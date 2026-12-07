@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - maker-stars/library-mvp
+      - maker-stars/solidarity-mvp
     paths:
       - 'replica/schema.sql'
       - 'maker-stars/supabase/**'
@@ -73,7 +74,7 @@ jobs:
             echo "Applying $migration"
             psql -X -v ON_ERROR_STOP=1 -f "$migration"
           done
-      - name: Test profile, library and catalogue access isolation
+      - name: Test profile, library, catalogue and solidarity access isolation
         run: |
           set -euo pipefail
           for test in maker-stars/supabase/tests/*_security.sql; do
