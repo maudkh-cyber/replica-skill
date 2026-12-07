@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - maker-stars/library-mvp
+      - maker-stars/solidarity-mvp
     paths:
       - 'maker-stars/mobile/**'
       - '.github/workflows/maker-stars-mobile.yml'
