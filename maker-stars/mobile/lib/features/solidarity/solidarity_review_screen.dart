@@ -92,11 +92,11 @@ class _SolidarityReviewScreenState extends State<SolidarityReviewScreen> {
     try {
       final result = await widget.client.rpc('maker_stars_decide_solidarity_reminder',
         params: {'p_review': id, 'p_approve': approve});
-      if (!_active) return;
+      if (!mounted || !_active) return;
       final label = _states[result] ?? 'Décision inconnue';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(label)));
     } catch (_) {
-      if (_active) {
+      if (mounted && _active) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Décision non confirmée. Vérifie l’historique.')));
       }
     } finally {
