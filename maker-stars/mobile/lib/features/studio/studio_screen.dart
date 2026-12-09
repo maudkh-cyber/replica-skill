@@ -36,6 +36,7 @@ class _StudioScreenState extends State<StudioScreen>
   bool _closed = false;
   bool _saved = false;
   bool _requestingPermission = false;
+  Completer<void>? _foreground;
   String? _error;
 
   @override
@@ -47,7 +48,12 @@ class _StudioScreenState extends State<StudioScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // The permission prompt can temporarily make the app inactive.
-    if (_requestingPermission) return;
+    if (state == AppLifecycleState.resumed) {
+      _foreground?.complete();
+      _foreground = null;
+      return;
+    }
+    if (_requestingPermission && state == AppLifecycleState.inactive) return;
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
@@ -86,6 +92,11 @@ class _StudioScreenState extends State<StudioScreen>
     bool allowed;
     try {
       allowed = await _recorder.hasPermission();
+      if (!_closed && WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive) {
+        final foreground = Completer<void>();
+        _foreground = foreground;
+        await foreground.future;
+      }
     } finally {
       _requestingPermission = false;
     }
@@ -225,6 +236,8 @@ class _StudioScreenState extends State<StudioScreen>
   void _close() {
     if (_closed) return;
     _closed = true;
+    _foreground?.complete();
+    _foreground = null;
     _limit?.cancel();
     _clock?.cancel();
     _elapsed.stop();
