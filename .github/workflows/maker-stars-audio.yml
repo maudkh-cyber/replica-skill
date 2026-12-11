@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - maker-stars/audio-mix
+      - maker-stars/backup-03
     paths:
       - 'maker-stars/mobile/**'
       - '.github/workflows/maker-stars-audio.yml'
