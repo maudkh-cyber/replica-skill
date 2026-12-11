@@ -27,6 +27,8 @@ cp "$source_dir/pubspec.yaml" "$target/pubspec.yaml"
 native_target="$target/android/app/src/main/kotlin/com/makerstars/maker_stars"
 test -d "$native_target"
 cp "$source_dir/native/android/PrivateMp4Muxer.kt" "$native_target/PrivateMp4Muxer.kt"
+cp "$source_dir/native/android/PrivateVideoChannel.kt" "$native_target/PrivateVideoChannel.kt"
+cp "$source_dir/native/android/MainActivity.kt" "$native_target/MainActivity.kt"
 mkdir -p "$target/assets"
 cp -R "$source_dir/assets/." "$target/assets/"
 
