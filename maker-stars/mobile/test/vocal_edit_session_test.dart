@@ -54,6 +54,26 @@ void main() {
     await session.close();
   });
 
+  test('injected AAC decoder creates a version without replacing M4A', () async {
+    final original = await File(root.path + '/legacy_input.m4a').writeAsBytes([1, 2, 3]);
+    final draft = await drafts.save(original);
+    var calls = 0;
+    final session = VocalEditSession(library, draft.id,
+      tempProvider: () async => root,
+      decodeM4a: (source, destination) async {
+        calls++;
+        expect(await source.readAsBytes(), [1, 2, 3]);
+        await destination.writeAsBytes(
+          Pcm16Audio(8000, Int16List.fromList(List.filled(8000, 9000))).encodeWav());
+      });
+    await session.render(VocalEffects.studio);
+    final version = await session.save();
+    expect(calls, 1);
+    expect(await (await drafts.fileFor(draft.id)).readAsBytes(), [1, 2, 3]);
+    expect(Pcm16Audio.decodeWav(await (await library.fileForMix(draft.id, version)).readAsBytes()).frameCount, 8000);
+    await session.close();
+  });
+
   test('legacy M4A draft cannot be rendered as WAV and is not deleted', () async {
     final file = await File(root.path + '/legacy.m4a').writeAsBytes([1, 2, 3]);
     final draft = await drafts.save(file);
