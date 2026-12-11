@@ -2,6 +2,7 @@
 // until the replacement package is migrated and tested on both platforms.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'maker_stars_theme.dart';
 import 'widgets/maker_stars_hero.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +12,8 @@ import 'features/library/library_screen.dart';
 import 'features/library/cloud_backup_repository.dart';
 import 'features/catalog/catalog_screen.dart';
 import 'features/studio/studio_screen.dart';
+import 'features/studio/private_video_import.dart';
+import 'features/studio/private_video_studio.dart';
 import 'features/studio/voice_draft_store.dart';
 import 'features/studio/voice_drafts_screen.dart';
 
@@ -57,6 +60,8 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool _showCatalog = false;
   bool _showStudio = false;
   bool _showDrafts = false;
+  bool _showVideo = false;
+  static const _videoBeta = kDebugMode && bool.fromEnvironment('MS_VIDEO_BETA');
   late final VoiceDraftStore _draftStore;
   late final CloudBackupRepository _cloudBackup;
 
@@ -74,6 +79,13 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
 
   @override
   Widget build(BuildContext context) {
+    if (_videoBeta && _showVideo) {
+      return PrivateVideoStudio(
+        importer: PrivateVideoImport(userId: _draftStore.userId,
+          isCurrentUser: _draftStore.isCurrentUser, enabled: true),
+        onBack: () => setState(() => _showVideo = false),
+      );
+    }
     if (_showDrafts) {
       return VoiceDraftsScreen(store: _draftStore, cloudBackup: _cloudBackup, onBack: () {
         setState(() => _showDrafts = false);
@@ -142,6 +154,14 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
             icon: const Icon(Icons.mic_none),
             label: const Text('Mes chansons'),
           ),
+          if (_videoBeta) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => setState(() => _showVideo = true),
+              icon: const Icon(Icons.videocam_outlined),
+              label: const Text('Studio vidéo — essai'),
+            ),
+          ],
           const SizedBox(height: 24),
           const Card(child: ListTile(
             leading: Icon(Icons.favorite_outline),
