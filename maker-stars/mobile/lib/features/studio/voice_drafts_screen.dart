@@ -1,10 +1,13 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 import '../library/private_clip_store.dart';
 import 'voice_draft_store.dart';
+import 'vocal_edit_session.dart';
+import 'vocal_edit_screen.dart';
 import '../library/cloud_backup_repository.dart';
 import '../library/personal_mix_library.dart';
 import '../library/personal_songs_repository.dart';
@@ -27,6 +30,9 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
   late final PersonalMixLibrary _mixes = PersonalMixLibrary(widget.store);
   late final PersonalSongsRepository _songs = PersonalSongsRepository(_mixes);
   List<PersonalSong> _items = [];
+  VocalEditSession? _editor;
+  static const _effectsBeta = kDebugMode && bool.fromEnvironment('MS_AUDIO_FX_BETA');
+  bool get _effectsAvailable => _effectsBeta && defaultTargetPlatform == TargetPlatform.android;
   List<PrivateClip> _clips = [];
   VideoPlayerController? _clipPlayer;
   String? _clipId;
@@ -129,6 +135,20 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
     if (!_active) return;
     await widget.clipStore!.delete(clip.id);
     await _refresh();
+  }
+
+  Future<void> _edit(VoiceDraft draft) async {
+    await _player.stop();
+    await _closeClip();
+    if (!_active) return;
+    final session = VocalEditSession(_mixes, draft.id);
+    try {
+      await session.original();
+    } on FormatException {
+      if (_active) setState(() => _error = 'Les effets nécessitent une prise WAV. Active ce mode dans le Studio de chant. Les prises M4A restent lisibles.');
+      return;
+    }
+    if (_active) setState(() { _selected = null; _editor = session; });
   }
 
   String _backupLabel(String id) {
@@ -307,6 +327,14 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final editor = _editor;
+    if (editor != null && widget.store.isCurrentUser()) {
+      return VocalEditScreen(session: editor, onBack: () {
+        setState(() => _editor = null);
+        if (_closed) widget.onBack();
+        else _run(_refresh);
+      });
+    }
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: widget.onBack),
@@ -338,6 +366,9 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
                           subtitle: Text('${song.versionIds.length} montage(s)'),
                           children: [
                             _audioRow(song.original, snapshot.data),
+                            if (_effectsAvailable)
+                              OutlinedButton.icon(onPressed: _busy ? null : () => _run(() => _edit(song.original)),
+                                icon: const Icon(Icons.tune), label: const Text('Effets vocaux — essai')),
                             if (_cloudEnabled) ...[
                               ListTile(
                                 leading: const Icon(Icons.cloud_outlined),
