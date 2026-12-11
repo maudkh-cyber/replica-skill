@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:record/record.dart';
@@ -35,6 +36,9 @@ class _StudioScreenState extends State<StudioScreen>
   bool _busy = false;
   bool _closed = false;
   bool _saved = false;
+  bool _wavMode = false;
+  static const _effectsBeta = kDebugMode && bool.fromEnvironment('MS_AUDIO_FX_BETA');
+  bool get _wavAvailable => _effectsBeta && defaultTargetPlatform == TargetPlatform.android;
   bool _requestingPermission = false;
   String? _error;
 
@@ -101,10 +105,12 @@ class _StudioScreenState extends State<StudioScreen>
     }
     final root = await getTemporaryDirectory();
     _directory = await root.createTemp('maker_stars_take_');
-    _path = '${_directory!.path}/voice.m4a';
+    final wav = _wavAvailable && _wavMode;
+    _path = '${_directory!.path}/voice.${wav ? 'wav' : 'm4a'}';
     if (_closed || !widget.store.isCurrentUser()) return;
     await _recorder.start(
-      const RecordConfig(encoder: AudioEncoder.aacLc),
+      wav ? const RecordConfig(encoder: AudioEncoder.wav, sampleRate: 16000, numChannels: 1)
+          : const RecordConfig(encoder: AudioEncoder.aacLc),
       path: _path!,
     );
     if (_closed) return;
@@ -265,6 +271,10 @@ class _StudioScreenState extends State<StudioScreen>
               Text(_error ?? 'Session terminée ou interrompue. Retourne à l’accueil pour recommencer.'),
             if (_busy && !_closed) const LinearProgressIndicator(),
             if (_error != null && !_closed) Text(_error!),
+            if (_wavAvailable && _state == _TakeState.idle && !_closed)
+              SwitchListTile(title: const Text('Prise WAV pour les effets vocaux'),
+                subtitle: const Text('Mode d’essai, mono 16 kHz. Les anciennes prises restent lisibles.'),
+                value: _wavMode, onChanged: active ? (value) => setState(() => _wavMode = value) : null),
             if (_state == _TakeState.idle && !_closed)
               FilledButton.icon(
                 onPressed: active ? () => _run(_start) : null,

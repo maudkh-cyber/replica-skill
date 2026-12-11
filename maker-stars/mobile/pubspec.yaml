@@ -10,7 +10,10 @@ dependencies:
   supabase_flutter: 2.18.3
   record: 7.2.0
   just_audio: 0.10.6
+  video_player: 2.10.0
+  camera: 0.11.4
   path_provider: 2.1.6
+  crypto: ^3.0.6
   flutter_svg: ^2.0.17
 dev_dependencies:
   flutter_test:
