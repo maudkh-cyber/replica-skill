@@ -46,9 +46,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/maker-stars-packages"
-          flutter build apk --debug
+          flutter build apk --debug --dart-define=MS_VIDEO_BETA=true --dart-define=MS_AUDIO_FX_BETA=true
           cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/maker-stars-packages/app-universal-debug.apk"
-          flutter build apk --debug --split-per-abi
+          flutter build apk --debug --split-per-abi --dart-define=MS_VIDEO_BETA=true --dart-define=MS_AUDIO_FX_BETA=true
           cp build/app/outputs/flutter-apk/app-*-debug.apk "$RUNNER_TEMP/maker-stars-packages/"
       - name: Verify Android packages
         working-directory: ${{ runner.temp }}/maker-stars-build
