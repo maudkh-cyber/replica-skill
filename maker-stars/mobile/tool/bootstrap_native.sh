@@ -45,10 +45,17 @@ ns = "http://schemas.android.com/apk/res/android"
 ET.register_namespace("android", ns)
 tree = ET.parse(manifest)
 node = tree.getroot()
-for permission in ("android.permission.INTERNET", "android.permission.RECORD_AUDIO"):
+for permission in ("android.permission.INTERNET", "android.permission.RECORD_AUDIO", "android.permission.CAMERA"):
     if not any(el.get(f"{{{ns}}}name") == permission for el in node.findall("uses-permission")):
         el = ET.Element("uses-permission", {f"{{{ns}}}name": permission})
         node.insert(0, el)
+# Camera is optional; the audio-only app remains usable without it.
+for feature in ("android.hardware.camera", "android.hardware.camera.autofocus", "android.hardware.camera.front"):
+    existing = next((el for el in node.findall("uses-feature") if el.get(f"{{{ns}}}name") == feature), None)
+    if existing is None:
+        existing = ET.Element("uses-feature", {f"{{{ns}}}name": feature})
+        node.insert(0, existing)
+    existing.set(f"{{{ns}}}required", "false")
 tree.write(manifest, encoding="utf-8", xml_declaration=True)
 # Prevent sensitive local drafts and auth data from normal backup or transfer.
 application = node.find("application")
