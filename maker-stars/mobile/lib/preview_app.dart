@@ -1,11 +1,15 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'maker_stars_theme.dart';
 import 'widgets/maker_stars_hero.dart';
 import 'features/studio/studio_screen.dart';
 import 'features/studio/voice_drafts_screen.dart';
 import 'features/studio/voice_draft_store.dart';
 import 'features/karaoke/karaoke_screen.dart';
+import 'features/studio/private_video_import.dart';
+import 'features/studio/private_video_studio.dart';
+import 'features/library/private_clip_store.dart';
 
 /// Local preview never impersonates an authenticated online account.
 class PreviewApp extends StatelessWidget {
@@ -64,6 +68,13 @@ class _PreviewHomeState extends State<PreviewHome> {
     userId: '00000000-0000-0000-0000-000000000000',
     isCurrentUser: () => mounted,
   );
+
+  bool get _videoBeta => kDebugMode && !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      const bool.fromEnvironment('MS_VIDEO_BETA');
+  late final _clipStore = PrivateClipStore(userId: _store.userId, isCurrentUser: _store.isCurrentUser);
+  late final _importer = PrivateVideoImport(userId: _store.userId,
+    isCurrentUser: _store.isCurrentUser, enabled: _videoBeta);
 
   void _home() => setState(() => _screen = 0);
 
@@ -145,6 +156,8 @@ class _PreviewHomeState extends State<PreviewHome> {
           const SizedBox(height: 12),
           OutlinedButton.icon(onPressed: () => _open(2), icon: const Icon(Icons.library_music),
             label: const Text('Mes créations vocales')),
+          if (_videoBeta)
+            tile(Icons.videocam_outlined, 'Studio vidéo — essai', 'Filmer et conserver un clip local', 10),
           section('Ton univers musical'),
           tile(Icons.queue_music, 'Catalogue et karaoké', 'Découvrir une chanson originale', 3),
           tile(Icons.piano, 'Studio Acoustique', 'Guitare, piano et créations originales', 7),
@@ -161,7 +174,10 @@ class _PreviewHomeState extends State<PreviewHome> {
   @override
   Widget build(BuildContext context) {
     if (_screen == 1) return StudioScreen(store: _store, onBack: _home);
-    if (_screen == 2) return VoiceDraftsScreen(store: _store, onBack: _home);
+    if (_screen == 2) return VoiceDraftsScreen(store: _store, onBack: _home,
+      clipStore: _videoBeta ? _clipStore : null);
+    if (_screen == 10 && _videoBeta) return PrivateVideoStudio(
+      importer: _importer, clipStore: _clipStore, onBack: _home);
     if (_screen == 3) return KaraokeScreen(onBack: _home, store: _store);
     return Scaffold(
       appBar: AppBar(
