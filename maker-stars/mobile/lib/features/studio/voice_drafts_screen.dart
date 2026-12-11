@@ -2,6 +2,8 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:just_audio/just_audio.dart';
+import 'package:video_player/video_player.dart';
+import '../library/private_clip_store.dart';
 import 'voice_draft_store.dart';
 import '../library/cloud_backup_repository.dart';
 import '../library/personal_mix_library.dart';
@@ -9,10 +11,11 @@ import '../library/personal_songs_repository.dart';
 
 class VoiceDraftsScreen extends StatefulWidget {
   const VoiceDraftsScreen({super.key, required this.store, required this.onBack,
-    this.cloudBackup});
+    this.cloudBackup, this.clipStore});
   final VoiceDraftStore store;
   final VoidCallback onBack;
   final CloudBackupRepository? cloudBackup;
+  final PrivateClipStore? clipStore;
 
   @override
   State<VoiceDraftsScreen> createState() => _VoiceDraftsScreenState();
@@ -24,6 +27,9 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
   late final PersonalMixLibrary _mixes = PersonalMixLibrary(widget.store);
   late final PersonalSongsRepository _songs = PersonalSongsRepository(_mixes);
   List<PersonalSong> _items = [];
+  List<PrivateClip> _clips = [];
+  VideoPlayerController? _clipPlayer;
+  String? _clipId;
   final _backupStates = <String, BackupStatus>{};
   List<BackupManifest> _remote = [];
   bool _remoteLoaded = false;
@@ -67,6 +73,62 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
   Future<void> _refresh() async {
     final drafts = await _songs.list();
     if (_active) setState(() => _items = drafts);
+    final store = widget.clipStore;
+    if (store != null && _active) {
+      final clips = await store.list();
+      if (_active) setState(() => _clips = clips);
+    }
+  }
+
+  Future<void> _closeClip() async {
+    final old = _clipPlayer;
+    _clipPlayer = null;
+    _clipId = null;
+    if (_active) setState(() {});
+    await old?.dispose();
+  }
+
+  Future<void> _openClip(PrivateClip clip) async {
+    final store = widget.clipStore;
+    if (store == null || !_active) return;
+    await _player.pause();
+    await _closeClip();
+    if (!_active) return;
+    final file = await store.fileFor(clip.id);
+    if (!_active) return;
+    final controller = VideoPlayerController.file(file);
+    _clipPlayer = controller;
+    try {
+      await controller.initialize();
+      if (!_active) return;
+      if (controller.value.duration <= Duration.zero ||
+          controller.value.duration > const Duration(minutes: 5)) {
+        throw StateError('Unsupported clip duration');
+      }
+      setState(() => _clipId = clip.id);
+    } catch (_) {
+      await _closeClip();
+      rethrow;
+    }
+  }
+
+  Future<void> _deleteClip(PrivateClip clip) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Supprimer ce clip ?'),
+        content: const Text('La copie locale Maker Stars sera supprimée. Les fichiers sources ne sont pas modifiés.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Supprimer')),
+        ],
+      ),
+    );
+    if (confirmed != true || !_active) return;
+    if (_clipId == clip.id) await _closeClip();
+    if (!_active) return;
+    await widget.clipStore!.delete(clip.id);
+    await _refresh();
   }
 
   String _backupLabel(String id) {
@@ -143,6 +205,8 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
   }
 
   Future<void> _play(VoiceDraft draft, {String? versionId}) async {
+    await _closeClip();
+    if (!_active) return;
     final selection = versionId == null ? draft.id : '${draft.id}/$versionId';
     if (_selected != selection) {
       await _player.stop();
@@ -200,6 +264,7 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
 
   Future<void> _disposePlayer() async {
     await _pending;
+    try { await _closeClip(); } catch (_) {}
     try {
       await _player.dispose();
     } catch (_) {}
@@ -304,6 +369,49 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
                   ],
                 ),
               ),
+              if (widget.clipStore != null) ...[
+                const SizedBox(height: 16),
+                Text('Mes clips vidéo', style: Theme.of(context).textTheme.titleLarge),
+                if (_clips.isEmpty) const Text('Aucun clip enregistré sur cet appareil.'),
+                for (final clip in _clips)
+                  Card(child: ListTile(
+                    leading: const Icon(Icons.movie_outlined),
+                    title: Text('Clip du ${clip.createdAt.toLocal()}'.split('.').first),
+                    subtitle: Text('${(clip.sizeBytes / 1024 / 1024).toStringAsFixed(1)} Mio · Privé, local'),
+                    onTap: _busy ? null : () => _run(() => _openClip(clip)),
+                    trailing: IconButton(
+                      tooltip: 'Supprimer le clip',
+                      onPressed: _busy ? null : () => _run(() => _deleteClip(clip)),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                  )),
+                if (_clipId != null && _clipPlayer != null && !_busy)
+                  ValueListenableBuilder<VideoPlayerValue>(
+                    valueListenable: _clipPlayer!,
+                    builder: (context, value, _) {
+                      final controller = _clipPlayer;
+                      if (controller == null || !value.isInitialized || value.hasError) {
+                        return const Text('Lecture vidéo indisponible.');
+                      }
+                      return Column(children: [
+                        AspectRatio(aspectRatio: value.aspectRatio, child: VideoPlayer(controller)),
+                        OutlinedButton.icon(
+                          onPressed: () => _run(() async {
+                            if (value.isPlaying) {
+                              await controller.pause();
+                            } else {
+                              if (value.position >= value.duration) await controller.seekTo(Duration.zero);
+                              if (_active) await controller.play();
+                            }
+                          }),
+                          icon: Icon(value.isPlaying ? Icons.pause : Icons.play_arrow),
+                          label: Text(value.isPlaying ? 'Pause' : 'Lire le clip'),
+                        ),
+                        TextButton(onPressed: () => _run(_closeClip), child: const Text('Fermer la vidéo')),
+                      ]);
+                    },
+                  ),
+              ],
               if (_cloudEnabled) ...[
                 OutlinedButton.icon(
                   onPressed: _busy ? null : () => _run(_loadRemote),
