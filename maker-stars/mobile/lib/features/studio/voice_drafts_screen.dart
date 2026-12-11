@@ -3,13 +3,16 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:just_audio/just_audio.dart';
 import 'voice_draft_store.dart';
+import '../library/cloud_backup_repository.dart';
 import '../library/personal_mix_library.dart';
 import '../library/personal_songs_repository.dart';
 
 class VoiceDraftsScreen extends StatefulWidget {
-  const VoiceDraftsScreen({super.key, required this.store, required this.onBack});
+  const VoiceDraftsScreen({super.key, required this.store, required this.onBack,
+    this.cloudBackup});
   final VoiceDraftStore store;
   final VoidCallback onBack;
+  final CloudBackupRepository? cloudBackup;
 
   @override
   State<VoiceDraftsScreen> createState() => _VoiceDraftsScreenState();
@@ -21,6 +24,12 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
   late final PersonalMixLibrary _mixes = PersonalMixLibrary(widget.store);
   late final PersonalSongsRepository _songs = PersonalSongsRepository(_mixes);
   List<PersonalSong> _items = [];
+  final _backupStates = <String, BackupStatus>{};
+  List<BackupManifest> _remote = [];
+  bool _remoteLoaded = false;
+  bool _hasMore = false;
+  String? _syncing;
+  bool get _cloudEnabled => widget.cloudBackup?.enabled == true;
   String? _selected;
   String? _error;
   bool _busy = false;
@@ -58,6 +67,79 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
   Future<void> _refresh() async {
     final drafts = await _songs.list();
     if (_active) setState(() => _items = drafts);
+  }
+
+  String _backupLabel(String id) {
+    if (_syncing == id) return 'Sauvegarde en cours…';
+    switch (_backupStates[id]) {
+      case BackupStatus.verified: return 'Original sauvegardé (vérifié)';
+      case BackupStatus.pending: return 'Sauvegarde à terminer';
+      case BackupStatus.retry: return 'Sauvegarde à réessayer';
+      case BackupStatus.offline: return 'Connexion indisponible';
+      case BackupStatus.disabled: return 'Cloud désactivé';
+      case BackupStatus.local: return 'Original sur cet appareil';
+      case null: return 'État cloud non vérifié';
+    }
+  }
+
+  Future<void> _sync(VoiceDraft draft) async {
+    if (!_cloudEnabled || !_active) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sauvegarder cet original ?'),
+        content: const Text('Une copie privée de ta voix sera envoyée au cloud. Les montages restent sur cet appareil.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annuler')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Sauvegarder')),
+        ],
+      ),
+    );
+    if (confirmed != true || !_active) return;
+    await _player.pause();
+    if (!_active) return;
+    setState(() => _syncing = draft.id);
+    try {
+      final result = await widget.cloudBackup!.backup(draft.id);
+      if (_active) setState(() => _backupStates[draft.id] = result);
+    } catch (_) {
+      if (_active) setState(() => _backupStates[draft.id] = BackupStatus.retry);
+    } finally {
+      if (_active) setState(() => _syncing = null);
+    }
+  }
+
+  Future<void> _checkBackup(VoiceDraft draft) async {
+    if (!_cloudEnabled || !_active) return;
+    try {
+      final result = await widget.cloudBackup!.status(draft.id);
+      if (_active) setState(() => _backupStates[draft.id] = result);
+    } catch (_) {
+      if (_active) setState(() => _backupStates.remove(draft.id));
+      rethrow;
+    }
+  }
+
+  Future<void> _loadRemote({bool reset = true}) async {
+    if (!_cloudEnabled || !_active) return;
+    final page = await widget.cloudBackup!.listVerified(
+      after: reset || _remote.isEmpty ? null : _remote.last.draftId);
+    if (!_active) return;
+    setState(() {
+      _remote = [...if (!reset) ..._remote, ...page];
+      _hasMore = page.length == 30;
+      _remoteLoaded = true;
+    });
+  }
+
+  Future<void> _restore(BackupManifest manifest) async {
+    if (!_cloudEnabled || !_active) return;
+    await _player.pause();
+    if (!_active) return;
+    final draft = await widget.cloudBackup!.restore(manifest);
+    if (!_active) return;
+    setState(() => _backupStates[draft.id] = BackupStatus.verified);
+    await _refresh();
   }
 
   Future<void> _play(VoiceDraft draft, {String? versionId}) async {
@@ -169,7 +251,9 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text('Originaux et montages privés sur cet appareil. Sauvegarde cloud non disponible.'),
+            Text(_cloudEnabled
+                ? 'Sauvegarde cloud facultative des originaux. Les montages restent locaux.'
+                : 'Originaux et montages privés sur cet appareil. Sauvegarde cloud non disponible.'),
             if (!_active)
               const Text('Session terminée. Retourne à l’accueil.')
             else ...[
@@ -189,6 +273,23 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
                           subtitle: Text('${song.versionIds.length} montage(s)'),
                           children: [
                             _audioRow(song.original, snapshot.data),
+                            if (_cloudEnabled) ...[
+                              ListTile(
+                                leading: const Icon(Icons.cloud_outlined),
+                                title: Text(_backupLabel(song.original.id)),
+                                trailing: IconButton(
+                                  tooltip: 'Vérifier la sauvegarde',
+                                  onPressed: _busy ? null : () => _run(() => _checkBackup(song.original)),
+                                  icon: const Icon(Icons.refresh),
+                                ),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _busy || _backupStates[song.original.id] == BackupStatus.verified
+                                    ? null : () => _run(() => _sync(song.original)),
+                                icon: const Icon(Icons.cloud_upload_outlined),
+                                label: const Text('Sauvegarder l’original'),
+                              ),
+                            ],
                             for (final version in song.versionIds)
                               _audioRow(song.original, snapshot.data, versionId: version),
                             if (song.versionIds.isEmpty)
@@ -203,6 +304,29 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
                   ],
                 ),
               ),
+              if (_cloudEnabled) ...[
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _run(_loadRemote),
+                  icon: const Icon(Icons.cloud_download_outlined),
+                  label: const Text('Retrouver mes sauvegardes'),
+                ),
+                if (_remoteLoaded && _remote.isEmpty)
+                  const Text('Aucune sauvegarde vérifiée disponible.'),
+                for (final manifest in _remote)
+                  ListTile(
+                    title: Text('Original du ${DateTime.fromMillisecondsSinceEpoch(int.parse(manifest.draftId.substring(0, 13)), isUtc: true).toLocal()}'.split('.').first),
+                    subtitle: Text('${(manifest.sizeBytes / 1024).round()} Ko · Original uniquement'),
+                    trailing: TextButton(
+                      onPressed: _busy ? null : () => _run(() => _restore(manifest)),
+                      child: const Text('Restaurer'),
+                    ),
+                  ),
+                if (_hasMore)
+                  TextButton(
+                    onPressed: _busy ? null : () => _run(() => _loadRemote(reset: false)),
+                    child: const Text('Afficher plus'),
+                  ),
+              ],
               OutlinedButton(
                 onPressed: _busy ? null : () => _run(_refresh),
                 child: const Text('Actualiser'),
