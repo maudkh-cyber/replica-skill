@@ -8,6 +8,12 @@ on:
     paths:
       - 'maker-stars/mobile/**'
       - '.github/workflows/maker-stars-audio.yml'
+  pull_request:
+    branches:
+      - maker-stars/audio-mix
+    paths:
+      - 'maker-stars/mobile/**'
+      - '.github/workflows/maker-stars-audio.yml'
   workflow_dispatch:
 
 permissions:
