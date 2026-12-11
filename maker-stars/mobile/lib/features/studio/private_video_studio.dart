@@ -6,12 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'private_video_import.dart';
 import 'private_camera_screen.dart';
+import '../library/private_clip_store.dart';
 
-/// Local beta preview and camera rehearsal; no upload or persistent clip save.
+/// Local beta preview, camera rehearsal and explicit private clip save.
 class PrivateVideoStudio extends StatefulWidget {
-  const PrivateVideoStudio({super.key, required this.importer, required this.onBack});
+  const PrivateVideoStudio({super.key, required this.importer, required this.onBack, this.clipStore});
   final PrivateVideoImport importer;
   final VoidCallback onBack;
+  final PrivateClipStore? clipStore;
 
   @override
   State<PrivateVideoStudio> createState() => _PrivateVideoStudioState();
@@ -21,6 +23,7 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
     with WidgetsBindingObserver {
   VideoPlayerController? _player;
   File? _file;
+  bool _saved = false;
   bool _busy = false;
   bool _closed = false;
   bool _foreground = true;
@@ -59,6 +62,7 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
     final file = _file;
     _player = null;
     _file = null;
+    _saved = false;
     if (_active) setState(() {});
     try {
       await old?.dispose();
@@ -101,6 +105,18 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
       await _clear();
       rethrow;
     }
+  }
+
+  Future<void> _saveClip() async {
+    final file = _file;
+    final player = _player;
+    final store = widget.clipStore;
+    if (!_active || !_foreground || _saved || file == null || store == null ||
+        player == null || !player.value.isInitialized || player.value.hasError) return;
+    await player.pause();
+    if (!_active || !_foreground) return;
+    await store.save(file);
+    if (_active) setState(() => _saved = true);
   }
 
   Future<void> _toggle() async {
@@ -194,6 +210,11 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
                     onPressed: !_foreground || value.hasError ? null : () => _run(_toggle),
                     icon: Icon(value.isPlaying ? Icons.pause : Icons.play_arrow),
                     label: Text(value.isPlaying ? 'Pause' : 'Lire')),
+                  if (widget.clipStore != null)
+                    FilledButton.icon(
+                      onPressed: _saved || !_foreground || value.hasError ? null : () => _run(_saveClip),
+                      icon: Icon(_saved ? Icons.check : Icons.save_outlined),
+                      label: Text(_saved ? 'Clip enregistré dans Mes chansons' : 'Enregistrer mon clip')),
                   OutlinedButton(onPressed: () => _run(_clear),
                     child: const Text('Retirer la copie temporaire')),
                 ]),
