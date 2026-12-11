@@ -137,4 +137,21 @@ class CloudBackupRepository {
     if (!manifest.matches(bytes)) throw StateError('Backup integrity failed');
     return bytes;
   }
+  Future<VoiceDraft> restore(BackupManifest manifest) async {
+    _guard();
+    if (_busy) throw StateError('Backup already running');
+    _busy = true;
+    try {
+      final bytes = await downloadVerified(manifest);
+      _guard();
+      final draft = await store.restoreVerified(id: manifest.draftId,
+        format: manifest.format, bytes: bytes, expectedSize: manifest.sizeBytes,
+        expectedHash: manifest.digest);
+      _guard();
+      return draft;
+    } finally {
+      _busy = false;
+    }
+  }
+
 }
