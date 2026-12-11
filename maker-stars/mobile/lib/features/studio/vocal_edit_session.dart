@@ -6,14 +6,14 @@ import '../library/personal_mix_library.dart';
 import 'voice_mixer.dart';
 import 'vocal_effects.dart';
 
-/// Render one owned WAV draft without modifying it. M4A decoding is not yet
-/// supported here; keep legacy drafts readable in the ordinary library.
+/// Render an owned draft without modifying it. M4A requires an injected decoder.
 class VocalEditSession {
   VocalEditSession(this.library, this.draftId,
-      {Future<Directory> Function()? tempProvider})
+      {Future<Directory> Function()? tempProvider, this.decodeM4a})
       : _tempProvider = tempProvider ?? getTemporaryDirectory;
   final PersonalMixLibrary library;
   final String draftId;
+  final Future<void> Function(File, File)? decodeM4a;
   final Future<Directory> Function() _tempProvider;
   Directory? _workspace;
   File? _preview;
@@ -28,7 +28,8 @@ class VocalEditSession {
     _guard();
     final file = await library.drafts.fileFor(draftId);
     _guard();
-    if (!file.path.toLowerCase().endsWith('.wav')) {
+    if (!file.path.toLowerCase().endsWith('.wav') &&
+        !(decodeM4a != null && file.path.toLowerCase().endsWith('.m4a'))) {
       throw const FormatException('WAV original required');
     }
     return file;
@@ -65,7 +66,17 @@ class VocalEditSession {
     _busy = true;
     _preview = null;
     try {
-      final source = await original();
+      var source = await original();
+      if (source.path.toLowerCase().endsWith('.m4a')) {
+        final root = await _tempProvider();
+        _workspace ??= await root.createTemp('ms_vocal_edit_');
+        _guard();
+        final decoded = File(_workspace!.path + '/decoded.wav');
+        if (await decoded.exists()) await decoded.delete();
+        await decodeM4a!(source, decoded);
+        _guard();
+        source = decoded;
+      }
       final bytes = await compute(_render, <String,Object>{
         'path': source.path, 'reverb': effects.reverb, 'clarity': effects.clarity,
         'compression': effects.compression, 'noiseGate': effects.noiseGate,
