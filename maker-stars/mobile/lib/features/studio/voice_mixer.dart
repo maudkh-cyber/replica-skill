@@ -4,10 +4,15 @@ import 'dart:typed_data';
 /// Bounded, mono PCM16 audio. The mixer intentionally rejects compressed
 /// formats and mismatched sample rates rather than silently resampling.
 class Pcm16Audio {
+  // Match the existing five-minute recording cap. Keep a separate byte cap
+  // for WAV containers, including metadata and chunk padding.
+  static const maxDurationSeconds = 300;
+  static const maxWavBytes = 32 * 1024 * 1024;
+
   Pcm16Audio(this.sampleRate, Int16List samples)
       : _samples = Int16List.fromList(samples) {
     if (sampleRate < 8000 || sampleRate > 48000 ||
-        _samples.isEmpty || _samples.length > sampleRate * 60) {
+        _samples.isEmpty || _samples.length > sampleRate * maxDurationSeconds) {
       throw const FormatException('Unsupported audio duration or sample rate');
     }
   }
@@ -19,7 +24,7 @@ class Pcm16Audio {
 
   /// Read PCM16 mono WAV, respecting chunk padding and boundaries.
   factory Pcm16Audio.decodeWav(Uint8List bytes) {
-    if (bytes.length < 44 || bytes.length > 6 * 1024 * 1024) {
+    if (bytes.length < 44 || bytes.length > maxWavBytes) {
       throw const FormatException('Invalid WAV size');
     }
     final view = ByteData.sublistView(bytes);
@@ -62,7 +67,7 @@ class Pcm16Audio {
       cursor = next;
     }
     if (cursor != bytes.length || rate == null || dataOffset == null ||
-        dataSize == null || dataSize ~/ 2 > rate * 60) {
+        dataSize == null || dataSize ~/ 2 > rate * maxDurationSeconds) {
       throw const FormatException('Missing or oversized audio data');
     }
     final samples = Int16List(dataSize ~/ 2);
@@ -125,25 +130,25 @@ class VoiceMixer {
     final shift = (rate * voiceOffsetMs / 1000).round();
     final delay = (rate * echoDelayMs / 1000).round();
     // Positive offset delays the voice. Negative offset advances it.
-    final frames = math.min(rate * 60,
+    // At the five-minute boundary any offset/echo tail is clipped, not the backing track.
+    final frames = math.min(rate * Pcm16Audio.maxDurationSeconds,
         math.max(backing.frameCount,
           voice.frameCount + shift + (echoAmount > 0 ? delay : 0)));
-    final output = Float64List(frames);
     double sample(Pcm16Audio audio, int i) =>
         i >= 0 && i < audio.frameCount ? audio._samples[i].toDouble() : 0;
+    double mixedSample(int i) => backingGain * sample(backing, i) +
+        voiceGain * (sample(voice, i - shift) +
+          echoAmount * sample(voice, i - shift - delay));
+    // Two passes avoid the former full-length Float64List (up to 115 MB
+    // for a five-minute track at 48 kHz). Both passes use the same samples.
     var peak = 0.0;
     for (var i = 0; i < frames; i++) {
-      final value = backingGain * sample(backing, i) +
-          voiceGain * (sample(voice, i - shift) +
-            echoAmount * sample(voice, i - shift - delay));
-      output[i] = value;
-      peak = math.max(peak, value.abs());
+      peak = math.max(peak, mixedSample(i).abs());
     }
-    // Reduce overall level only when necessary; keep about 1 dB headroom.
     final scale = peak > 29000 ? 29000 / peak : 1.0;
     final result = Int16List(frames);
     for (var i = 0; i < frames; i++) {
-      result[i] = (output[i] * scale).round().clamp(-32768, 32767).toInt();
+      result[i] = (mixedSample(i) * scale).round().clamp(-32768, 32767).toInt();
     }
     return Pcm16Audio(rate, result);
   }
