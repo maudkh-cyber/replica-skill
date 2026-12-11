@@ -5,8 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'private_video_import.dart';
+import 'private_camera_screen.dart';
 
-/// Local beta preview; no camera capture, upload or persistent clip save.
+/// Local beta preview and camera rehearsal; no upload or persistent clip save.
 class PrivateVideoStudio extends StatefulWidget {
   const PrivateVideoStudio({super.key, required this.importer, required this.onBack});
   final PrivateVideoImport importer;
@@ -72,6 +73,23 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
     if (!_active) return;
     final file = await widget.importer.pick();
     if (file == null) return;
+    await _preview(file);
+  }
+
+  Future<void> _capture() async {
+    await _clear();
+    if (!_active || !_foreground) return;
+    final file = await Navigator.of(context).push<File>(MaterialPageRoute(
+      builder: (context) => PrivateCameraScreen(
+        isCurrentUser: widget.importer.isCurrentUser,
+        onBack: () => Navigator.of(context).pop(),
+        onCompleted: (file) async { Navigator.of(context).pop(file); },
+      ),
+    ));
+    if (file != null) await _preview(file);
+  }
+
+  Future<void> _preview(File file) async {
     _file = file;
     if (!_active) return; // Closing waits for this operation before cleanup.
     final controller = VideoPlayerController.file(file);
@@ -147,6 +165,9 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
             FilledButton.icon(onPressed: _busy || !_foreground ? null : () => _run(_pick),
               icon: const Icon(Icons.video_library_outlined),
               label: const Text('Choisir une vidéo MP4')),
+            OutlinedButton.icon(onPressed: _busy || !_foreground ? null : () => _run(_capture),
+              icon: const Icon(Icons.videocam_outlined),
+              label: const Text('Filmer une performance')),
             if (_busy) const LinearProgressIndicator(),
             if (_error != null) Text(_error!),
             if (player != null && player.value.isInitialized && !_busy)
