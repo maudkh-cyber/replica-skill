@@ -40,7 +40,7 @@ class _VocalEditScreenState extends State<VocalEditScreen> with WidgetsBindingOb
   Future<void> _execute(Future<void> Function() task) async {
     try { await task(); }
     catch (_) {
-      if (_active) setState(() => _message = 'Opération impossible. Utilise une prise WAV compatible.');
+      if (_active) setState(() => _message = 'Opération impossible. Vérifie le format de la prise et réessaie.');
     } finally {
       if (_active) setState(() => _busy = false);
     }
