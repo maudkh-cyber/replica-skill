@@ -34,7 +34,7 @@ internal class PrivateVideoChannel(context: Context, messenger: BinaryMessenger)
                 result.error("disabled", "Video beta unavailable", null)
                 return@setMethodCallHandler
             }
-            if (call.method != "export" && call.method != "cancel") {
+            if (call.method != "export" && call.method != "decode" && call.method != "cancel") {
                 result.notImplemented()
                 return@setMethodCallHandler
             }
@@ -57,6 +57,7 @@ internal class PrivateVideoChannel(context: Context, messenger: BinaryMessenger)
                 return@setMethodCallHandler
             }
             val job = Job(account, id)
+            val decoding = call.method == "decode"
             running = job
             worker.execute {
                 var outcome = "failed"
@@ -72,12 +73,18 @@ internal class PrivateVideoChannel(context: Context, messenger: BinaryMessenger)
                     require(listOf(video, audio, wav, output).all {
                         it.canonicalFile == it.absoluteFile
                     })
+                    if (decoding) {
+                        val decoded = File(root, "decoded.wav")
+                        require(decoded.canonicalFile == decoded.absoluteFile)
+                        PrivateAacDecoder.decode(root, audio, decoded) { !job.cancelled.get() }
+                    } else {
                     require(audio.isFile.xor(wav.isFile))
                     if (wav.isFile) {
                         PrivateAacEncoder.encode(root, wav, audio) { !job.cancelled.get() }
                     }
                     PrivateMp4Muxer.export(root, video, audio, output) {
                         !job.cancelled.get()
+                    }
                     }
                     outcome = "ready"
                 } catch (_: Exception) {
@@ -88,7 +95,7 @@ internal class PrivateVideoChannel(context: Context, messenger: BinaryMessenger)
                         if (closed || job.cancelled.get()) {
                             result.error("cancelled", "Export cancelled", null)
                         } else if (outcome == "ready") {
-                            result.success("clip.mp4")
+                            result.success(if (decoding) "decoded.wav" else "clip.mp4")
                         } else {
                             result.error("export_failed", "Export failed", null)
                         }
