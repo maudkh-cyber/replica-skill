@@ -12,6 +12,7 @@ function reply(status: number, result: string): Response {
 }
 
 Deno.serve(async (req) => {
+  if (Deno.env.get("MS_BACKUP_UPLOAD_ENABLED") !== "true") return reply(503, "disabled");
   if (req.method !== "POST") return reply(405, "method_not_allowed");
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
@@ -33,6 +34,16 @@ Deno.serve(async (req) => {
     if (!identity.ok) return reply(401, "unauthorized");
     const { id } = await identity.json();
     if (typeof id !== "string" || !UUID.test(id)) return reply(401, "unauthorized");
+
+    // Shared server-side quota; fail closed if the limiter is unavailable.
+    const slot = await fetch(url + "/rest/v1/rpc/maker_stars_take_backup_slot", {
+      method: "POST",
+      headers: { ...serverHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_user_id: id }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!slot.ok) return reply(503, "retryable_error");
+    if (await slot.json() !== true) return reply(429, "rate_limited");
 
     const details = await fetch(url + "/rest/v1/rpc/maker_stars_backup_details", {
       method: "POST",
