@@ -62,6 +62,8 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool _showDrafts = false;
   bool _showVideo = false;
   static const _videoBeta = kDebugMode && bool.fromEnvironment('MS_VIDEO_BETA');
+  bool get _videoAvailable => _videoBeta && defaultTargetPlatform == TargetPlatform.android;
+  late final PrivateVideoImport _videoImporter;
   late final VoiceDraftStore _draftStore;
   late final CloudBackupRepository _cloudBackup;
 
@@ -73,16 +75,17 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
       userId: userId,
       isCurrentUser: () => widget.client.auth.currentUser?.id == userId,
     );
+    _videoImporter = PrivateVideoImport(userId: userId,
+      isCurrentUser: _draftStore.isCurrentUser, enabled: _videoAvailable);
     _cloudBackup = CloudBackupRepository(widget.client, _draftStore,
       enabled: const bool.fromEnvironment('MS_BACKUP_BETA', defaultValue: false));
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_videoBeta && _showVideo) {
+    if (_videoAvailable && _showVideo) {
       return PrivateVideoStudio(
-        importer: PrivateVideoImport(userId: _draftStore.userId,
-          isCurrentUser: _draftStore.isCurrentUser, enabled: true),
+        importer: _videoImporter,
         onBack: () => setState(() => _showVideo = false),
       );
     }
@@ -154,7 +157,7 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
             icon: const Icon(Icons.mic_none),
             label: const Text('Mes chansons'),
           ),
-          if (_videoBeta) ...[
+          if (_videoAvailable) ...[
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () => setState(() => _showVideo = true),
