@@ -23,6 +23,10 @@ mkdir -p "$target/test"
 cp -R "$source_dir/lib/." "$target/lib/"
 cp -R "$source_dir/test/." "$target/test/"
 cp "$source_dir/pubspec.yaml" "$target/pubspec.yaml"
+# Compile the native MP4 prototype with the generated Android project.
+native_target="$target/android/app/src/main/kotlin/com/makerstars/maker_stars"
+test -d "$native_target"
+cp "$source_dir/native/android/PrivateMp4Muxer.kt" "$native_target/PrivateMp4Muxer.kt"
 mkdir -p "$target/assets"
 cp -R "$source_dir/assets/." "$target/assets/"
 
