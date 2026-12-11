@@ -10,6 +10,7 @@ import 'features/auth/auth_screen.dart';
 import 'features/auth/profile_gate.dart';
 import 'features/library/library_screen.dart';
 import 'features/library/cloud_backup_repository.dart';
+import 'features/library/private_clip_store.dart';
 import 'features/catalog/catalog_screen.dart';
 import 'features/studio/studio_screen.dart';
 import 'features/studio/private_video_import.dart';
@@ -65,6 +66,7 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool get _videoAvailable => _videoBeta && defaultTargetPlatform == TargetPlatform.android;
   late final PrivateVideoImport _videoImporter;
   late final VoiceDraftStore _draftStore;
+  late final PrivateClipStore _clipStore;
   late final CloudBackupRepository _cloudBackup;
 
   @override
@@ -75,6 +77,7 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
       userId: userId,
       isCurrentUser: () => widget.client.auth.currentUser?.id == userId,
     );
+    _clipStore = PrivateClipStore(userId: userId, isCurrentUser: _draftStore.isCurrentUser);
     _videoImporter = PrivateVideoImport(userId: userId,
       isCurrentUser: _draftStore.isCurrentUser, enabled: _videoAvailable);
     _cloudBackup = CloudBackupRepository(widget.client, _draftStore,
@@ -86,11 +89,13 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
     if (_videoAvailable && _showVideo) {
       return PrivateVideoStudio(
         importer: _videoImporter,
+        clipStore: _clipStore,
         onBack: () => setState(() => _showVideo = false),
       );
     }
     if (_showDrafts) {
-      return VoiceDraftsScreen(store: _draftStore, cloudBackup: _cloudBackup, onBack: () {
+      return VoiceDraftsScreen(store: _draftStore, cloudBackup: _cloudBackup,
+        clipStore: _videoAvailable ? _clipStore : null, onBack: () {
         setState(() => _showDrafts = false);
       });
     }
