@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'vocal_effects.dart';
 
 /// Bounded, mono PCM16 audio. The mixer intentionally rejects compressed
 /// formats and mismatched sample rates rather than silently resampling.
@@ -114,6 +115,7 @@ class VoiceMixer {
     int voiceOffsetMs = 0,
     double echoAmount = 0,
     int echoDelayMs = 180,
+    VocalEffects effects = VocalEffects.natural,
   }) {
     if (backing.sampleRate != voice.sampleRate) {
       throw ArgumentError('Sample rates must match');
@@ -126,7 +128,10 @@ class VoiceMixer {
     if (voiceOffsetMs.abs() > 500 || echoDelayMs < 40 || echoDelayMs > 400) {
       throw ArgumentError('Audio offset or delay out of bounds');
     }
+    effects.validate();
     final rate = backing.sampleRate;
+    final vocal = effects.neutral ? voice._samples :
+        VocalProcessor.process(voice._samples, rate, effects);
     final shift = (rate * voiceOffsetMs / 1000).round();
     final delay = (rate * echoDelayMs / 1000).round();
     // Positive offset delays the voice. Negative offset advances it.
@@ -136,9 +141,10 @@ class VoiceMixer {
           voice.frameCount + shift + (echoAmount > 0 ? delay : 0)));
     double sample(Pcm16Audio audio, int i) =>
         i >= 0 && i < audio.frameCount ? audio._samples[i].toDouble() : 0;
+    double vocalSample(int i) => i >= 0 && i < vocal.length ? vocal[i].toDouble() : 0;
     double mixedSample(int i) => backingGain * sample(backing, i) +
-        voiceGain * (sample(voice, i - shift) +
-          echoAmount * sample(voice, i - shift - delay));
+        voiceGain * (vocalSample(i - shift) +
+          echoAmount * vocalSample(i - shift - delay));
     // Two passes avoid the former full-length Float64List (up to 115 MB
     // for a five-minute track at 48 kHz). Both passes use the same samples.
     var peak = 0.0;
