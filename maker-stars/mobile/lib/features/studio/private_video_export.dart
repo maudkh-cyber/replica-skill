@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
-/// VIDEO-02: local development-only export of already aligned H264/AAC.
+/// VIDEO-06: local development-only export of aligned H264 and AAC or PCM16 WAV.
 /// Sources must come from the trusted, account-scoped media selection layer
 /// (not yet implemented). Do not expose this service to untrusted paths.
 class PrivateVideoExport {
@@ -42,7 +42,7 @@ class PrivateVideoExport {
   /// Copies bounded input snapshots rather than letting Android read
   /// caller-supplied paths. The returned directory is owned by the caller
   /// and must be cleaned up or moved into a future private clip repository.
-  Future<File> export({required File video, required File audio}) async {
+  Future<File> export({required File video, required File audio, bool audioIsWav = false}) async {
     if (_job != null) throw StateError('Export already running');
     _cancelled = false;
     _guard();
@@ -66,7 +66,8 @@ class PrivateVideoExport {
         throw StateError('Invalid workspace');
       }
       await _snapshot(video, File('$path/video.mp4'));
-      await _snapshot(audio, File('$path/audio.m4a'));
+      final audioName = audioIsWav ? 'audio.wav' : 'audio.m4a';
+      await _snapshot(audio, File('$path/$audioName'), limit: audioIsWav ? 32 * 1024 * 1024 : maxBytes);
       _guard();
       final result = await _channel.invokeMethod<String>('export',
         {'account': account, 'job': id});
@@ -79,7 +80,10 @@ class PrivateVideoExport {
       }
       _guard();
       await File('$path/video.mp4').delete();
-      await File('$path/audio.m4a').delete();
+      for (final name in ['audio.wav', 'audio.m4a']) {
+        final staged = File('$path/$name');
+        if (await staged.exists()) await staged.delete();
+      }
       _guard();
       ready = true;
       return output;
@@ -94,12 +98,12 @@ class PrivateVideoExport {
     }
   }
 
-  Future<void> _snapshot(File source, File target) async {
+  Future<void> _snapshot(File source, File target, {int limit = maxBytes}) async {
     _guard();
     if (await FileSystemEntity.type(source.path, followLinks: false) !=
         FileSystemEntityType.file) throw StateError('Invalid media');
     final size = await source.length();
-    if (size < 1 || size > maxBytes) throw StateError('Invalid media size');
+    if (size < 1 || size > limit) throw StateError('Invalid media size');
     final writer = await target.open(mode: FileMode.writeOnly);
     var count = 0;
     try {
