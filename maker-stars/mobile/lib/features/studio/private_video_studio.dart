@@ -24,6 +24,7 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
   bool _busy = false;
   bool _closed = false;
   bool _foreground = true;
+  bool _showCamera = false;
   String? _error;
   Future<void> _pending = Future<void>.value();
 
@@ -79,14 +80,8 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
   Future<void> _capture() async {
     await _clear();
     if (!_active || !_foreground) return;
-    final file = await Navigator.of(context).push<File>(MaterialPageRoute(
-      builder: (context) => PrivateCameraScreen(
-        isCurrentUser: widget.importer.isCurrentUser,
-        onBack: () => Navigator.of(context).pop(),
-        onCompleted: (file) async { Navigator.of(context).pop(file); },
-      ),
-    ));
-    if (file != null) await _preview(file);
+    // Keep camera inside the account-scoped widget tree so logout removes it.
+    setState(() => _showCamera = true);
   }
 
   Future<void> _preview(File file) async {
@@ -151,6 +146,18 @@ class _PrivateVideoStudioState extends State<PrivateVideoStudio>
 
   @override
   Widget build(BuildContext context) {
+    if (_showCamera && _active) {
+      return PrivateCameraScreen(
+        isCurrentUser: widget.importer.isCurrentUser,
+        onBack: () => setState(() => _showCamera = false),
+        onCompleted: (file) async {
+          if (!_active) throw StateError('Session ended');
+          setState(() => _showCamera = false);
+          _run(() => _preview(file));
+          if (!_busy) throw StateError('Preview unavailable');
+        },
+      );
+    }
     final player = _player;
     return Scaffold(
       appBar: AppBar(leading: BackButton(onPressed: widget.onBack),
