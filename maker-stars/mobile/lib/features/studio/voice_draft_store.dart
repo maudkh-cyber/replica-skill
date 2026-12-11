@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
 class VoiceDraft {
@@ -108,6 +110,72 @@ class VoiceDraftStore {
       if (await temporary.exists()) await temporary.delete();
       if (await finalFile.exists()) await finalFile.delete();
       rethrow;
+    }
+  }
+
+  /// Restore a verified original under its original ID, never overwriting
+  /// local audio. Use the same account queue as ordinary recording saves.
+  Future<VoiceDraft> restoreVerified({
+    required String id, required String format, required Uint8List bytes,
+    required int expectedSize, required String expectedHash,
+  }) async {
+    _guard();
+    final match = _id.firstMatch(id);
+    if (match == null || !['wav', 'm4a'].contains(format) ||
+        expectedSize < 1 || expectedSize > maxBytes || bytes.length != expectedSize ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedHash)) {
+      throw ArgumentError('Invalid restore metadata');
+    }
+    final snapshot = Uint8List.fromList(bytes);
+    if (sha256.convert(snapshot).toString() != expectedHash) {
+      throw StateError('Backup integrity failed');
+    }
+    final key = userId.toLowerCase();
+    final previous = _saveQueues[key] ?? Future<void>.value();
+    final done = Completer<void>();
+    final completion = done.future;
+    _saveQueues[key] = completion;
+    try {
+      await previous;
+      _guard();
+      final folder = await _folder();
+      final target = File('${folder.path}/$id.$format');
+      final draft = VoiceDraft(id,
+        DateTime.fromMillisecondsSinceEpoch(int.parse(match.group(1)!), isUtc: true),
+        expectedSize);
+      for (final ext in ['wav', 'm4a']) {
+        final existing = File('${folder.path}/$id.$ext');
+        final type = await FileSystemEntity.type(existing.path, followLinks: false);
+        _guard();
+        if (type == FileSystemEntityType.notFound) continue;
+        if (type == FileSystemEntityType.file && ext == format &&
+            await existing.length() == expectedSize &&
+            (await sha256.bind(existing.openRead()).first).toString() == expectedHash) {
+          _guard();
+          return draft;
+        }
+        throw StateError('Existing original differs');
+      }
+      if ((await list()).length >= maxDrafts) throw StateError('Draft limit');
+      _guard();
+      final temporary = File('${folder.path}/$id.restore.part');
+      try {
+        await temporary.writeAsBytes(snapshot, flush: true);
+        _guard();
+        if (await temporary.length() != expectedSize ||
+            (await sha256.bind(temporary.openRead()).first).toString() != expectedHash) {
+          throw StateError('Incomplete restore');
+        }
+        _guard();
+        await temporary.rename(target.path);
+        _guard();
+        return draft;
+      } finally {
+        if (await temporary.exists()) await temporary.delete();
+      }
+    } finally {
+      done.complete();
+      if (identical(_saveQueues[key], completion)) _saveQueues.remove(key);
     }
   }
 
