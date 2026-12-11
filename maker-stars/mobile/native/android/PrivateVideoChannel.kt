@@ -67,10 +67,15 @@ internal class PrivateVideoChannel(context: Context, messenger: BinaryMessenger)
                     require(root.canonicalFile == root.absoluteFile && root.isDirectory)
                     val video = File(root, "video.mp4")
                     val audio = File(root, "audio.m4a")
+                    val wav = File(root, "audio.wav")
                     val output = File(root, "clip.mp4")
-                    require(listOf(video, audio, output).all {
+                    require(listOf(video, audio, wav, output).all {
                         it.canonicalFile == it.absoluteFile
                     })
+                    require(audio.isFile.xor(wav.isFile))
+                    if (wav.isFile) {
+                        PrivateAacEncoder.encode(root, wav, audio) { !job.cancelled.get() }
+                    }
                     PrivateMp4Muxer.export(root, video, audio, output) {
                         !job.cancelled.get()
                     }
