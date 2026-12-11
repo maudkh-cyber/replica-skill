@@ -47,6 +47,38 @@ class PersonalMixLibrary {
     _guard();
   }
 
+  /// Resolve only a listed, account-owned version; never accept a path.
+  Future<File> fileForMix(String draftId, String versionId) async {
+    _guard();
+    if (!RegExp(r'^[a-zA-Z0-9_-]{1,80}(String draftId) async {
+    _guard();
+    await drafts.fileFor(draftId);
+    final backup = await _backup();
+    final files = await backup.listVersions(draftId);
+    _guard();
+    return List.unmodifiable(files.map((file) {
+      final name = file.uri.pathSegments.last;
+      return name.substring(0, name.length - 4);
+    }));
+  }
+}
+).hasMatch(versionId)) {
+      throw ArgumentError('Invalid version identifier');
+    }
+    await drafts.fileFor(draftId);
+    final backup = await _backup();
+    final files = await backup.listVersions(draftId);
+    _guard();
+    for (final file in files) {
+      if (file.uri.pathSegments.last == '$versionId.wav') {
+        final type = await FileSystemEntity.type(file.path, followLinks: false);
+        _guard();
+        if (type == FileSystemEntityType.file) return file;
+      }
+    }
+    throw StateError('Version unavailable');
+  }
+
   Future<List<String>> listMixIds(String draftId) async {
     _guard();
     await drafts.fileFor(draftId);
