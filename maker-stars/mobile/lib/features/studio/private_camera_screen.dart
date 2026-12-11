@@ -50,6 +50,8 @@ class _PrivateCameraScreenState extends State<PrivateCameraScreen>
     try {
       await task();
     } catch (_) {
+      // Release a partially initialized controller or interrupted recording.
+      try { await _release(); } catch (_) {}
       if (_active) setState(() => _error = 'Caméra indisponible. Vérifie les autorisations.');
     } finally {
       if (_active) setState(() => _busy = false);
