@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/auth/auth_screen.dart';
 import 'features/auth/profile_gate.dart';
 import 'features/library/library_screen.dart';
+import 'features/library/cloud_backup_repository.dart';
 import 'features/catalog/catalog_screen.dart';
 import 'features/studio/studio_screen.dart';
 import 'features/studio/voice_draft_store.dart';
@@ -57,6 +58,7 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
   bool _showStudio = false;
   bool _showDrafts = false;
   late final VoiceDraftStore _draftStore;
+  late final CloudBackupRepository _cloudBackup;
 
   @override
   void initState() {
@@ -66,12 +68,14 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
       userId: userId,
       isCurrentUser: () => widget.client.auth.currentUser?.id == userId,
     );
+    _cloudBackup = CloudBackupRepository(widget.client, _draftStore,
+      enabled: const bool.fromEnvironment('MS_BACKUP_BETA', defaultValue: false));
   }
 
   @override
   Widget build(BuildContext context) {
     if (_showDrafts) {
-      return VoiceDraftsScreen(store: _draftStore, onBack: () {
+      return VoiceDraftsScreen(store: _draftStore, cloudBackup: _cloudBackup, onBack: () {
         setState(() => _showDrafts = false);
       });
     }
@@ -136,7 +140,7 @@ class _MakerStarsHomeState extends State<MakerStarsHome> {
           OutlinedButton.icon(
             onPressed: () => setState(() => _showDrafts = true),
             icon: const Icon(Icons.mic_none),
-            label: const Text('Mes créations vocales'),
+            label: const Text('Mes chansons'),
           ),
           const SizedBox(height: 24),
           const Card(child: ListTile(
