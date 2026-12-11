@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 import '../library/private_clip_store.dart';
 import 'voice_draft_store.dart';
 import 'vocal_edit_session.dart';
+import 'private_audio_decoder.dart';
 import 'vocal_edit_screen.dart';
 import '../library/cloud_backup_repository.dart';
 import '../library/personal_mix_library.dart';
@@ -141,11 +142,13 @@ class _VoiceDraftsScreenState extends State<VoiceDraftsScreen>
     await _player.stop();
     await _closeClip();
     if (!_active) return;
-    final session = VocalEditSession(_mixes, draft.id);
+    final decoder = PrivateAudioDecoder(account: widget.store.userId.toLowerCase(),
+      isActive: () => _active && _effectsAvailable);
+    final session = VocalEditSession(_mixes, draft.id, decodeM4a: decoder.decode);
     try {
       await session.original();
     } on FormatException {
-      if (_active) setState(() => _error = 'Les effets nécessitent une prise WAV. Active ce mode dans le Studio de chant. Les prises M4A restent lisibles.');
+      if (_active) setState(() => _error = 'Format non compatible avec cet éditeur. Les originaux restent conservés.');
       return;
     }
     if (_active) setState(() { _selected = null; _editor = session; });
