@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'voice_mixer.dart';
+import 'vocal_effects.dart';
 
 const _maxWavBytes = Pcm16Audio.maxWavBytes;
 
@@ -30,6 +31,9 @@ Future<Uint8List> _mix(Map<String, Object> input) async => VoiceMixer.mix(
   voiceGain: input['voiceGain']! as double,
   echoAmount: input['echoAmount']! as double,
   voiceOffsetMs: input['voiceOffsetMs']! as int,
+  effects: VocalEffects(reverb: input['reverb']! as double,
+    clarity: input['clarity']! as double, compression: input['compression']! as double,
+    noiseGate: input['noiseGate']! as double),
 ).encodeWav();
 
 /// Renders a device-local rehearsal off the UI isolate; never edits the inputs.
@@ -39,11 +43,13 @@ Future<File> renderKaraokeMix({
   required double backingGain, required double voiceGain,
   required double echoAmount, required int voiceOffsetMs,
   required bool Function() isActive,
+  VocalEffects effects = VocalEffects.natural,
 }) async {
   void guard() {
     if (!isActive()) throw StateError('Session ended');
   }
   guard();
+  effects.validate();
   if (destination.absolute.path == backing.absolute.path ||
       destination.absolute.path == voice.absolute.path) {
     throw ArgumentError('Destination must differ from sources');
@@ -56,6 +62,8 @@ Future<File> renderKaraokeMix({
     'backing': backing.absolute.path, 'voice': voice.absolute.path,
     'backingGain': backingGain, 'voiceGain': voiceGain,
     'echoAmount': echoAmount, 'voiceOffsetMs': voiceOffsetMs,
+    'reverb': effects.reverb, 'clarity': effects.clarity,
+    'compression': effects.compression, 'noiseGate': effects.noiseGate,
   });
   guard();
   final temporary = File('${destination.path}.part');
