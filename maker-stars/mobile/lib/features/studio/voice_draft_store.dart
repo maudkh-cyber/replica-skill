@@ -100,7 +100,21 @@ class VoiceDraftStore {
     final extension = source.path.toLowerCase().endsWith('.wav') ? 'wav' : 'm4a';
     final finalFile = File('${folder.path}/$id.$extension');
     try {
-      await source.copy(temporary.path);
+      // Bound the copy even if the recorder changes the source after stat.
+      final writer = await temporary.open(mode: FileMode.writeOnly);
+      try {
+        var copied = 0;
+        await for (final chunk in source.openRead()) {
+          _guard();
+          copied += chunk.length;
+          if (copied > size) throw StateError('Source changed');
+          await writer.writeFrom(chunk);
+        }
+        if (copied != size) throw StateError('Incomplete copy');
+        await writer.flush();
+      } finally {
+        await writer.close();
+      }
       _guard();
       if (await temporary.length() != size) throw StateError('Incomplete copy');
       await temporary.rename(finalFile.path);
